@@ -38,7 +38,7 @@
         "koh/dev-sylius": "^1.0",
         "phpstan/phpstan": "^2.3.7",
         "phpunit/phpunit": "^12.5 || ^13.4.3",
-        "phpstan/extension-installer": "^1.4.3"
+        "phpstan/extension-installer": "^1.4.4"
     },
     "autoload": {
         "psr-4": {
