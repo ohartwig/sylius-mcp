@@ -1,3 +1,9 @@
+## [4.1.5](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.4...v4.1.5) (2026-12-04)
+
+### :repeat: Chores
+
+* **deps:** update dependency phpstan/extension-installer to ^1.4.4 ([002a406](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/002a406fc6350fa11d3bad3b728156bcb167e5f3))
+
 ## [4.1.4](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.3...v4.1.4) (2026-11-20)
 
 ### :repeat: Chores
