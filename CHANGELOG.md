@@ -1,3 +1,9 @@
+## [4.1.6](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.5...v4.1.6) (2026-12-05)
+
+### :repeat: Chores
+
+* **deps:** update dependency phpstan/phpstan to ^2.4.0 ([70f143f](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/70f143fe1e85692f431443e3623b3315b21ae5b3))
+
 ## [4.1.5](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.4...v4.1.5) (2026-12-04)
 
 ### :repeat: Chores
