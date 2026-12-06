@@ -58,6 +58,8 @@ final class DraftPolicy
         'create_article' => ['force' => ['publish' => false]],
         'update_article' => ['refuse' => ['enabled' => true]],
         'update_product' => ['refuse_live_product' => 'code'],
+        // An image added to an enabled product shows in the storefront at once.
+        'add_product_image_by_ref' => ['refuse_live_product' => 'product'],
     ];
 
     /** @var array<string, array{force?: array<string, mixed>, refuse?: array<string, mixed>, disable_created_product?: string, refuse_live_product?: string}> */

@@ -10,6 +10,7 @@ namespace Koh\SyliusMcp\Mcp;
 use Koh\SyliusMcp\Audit\ToolCallAuditor;
 use Koh\SyliusMcp\Output\UntrustedContentMarker;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
+use Koh\SyliusMcp\Security\AccessDecision;
 use Koh\SyliusMcp\Security\McpCallerResolver;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
 use Koh\SyliusMcp\Write\WriteDecision;
@@ -50,7 +51,10 @@ use Psr\Log\NullLogger;
  */
 final class GuardedCallToolHandler implements RequestHandlerInterface
 {
-    /** @param RequestHandlerInterface<CallToolResult> $inner the SDK's CallToolHandler */
+    /**
+     * @param RequestHandlerInterface<CallToolResult> $inner        the SDK's CallToolHandler
+     * @param iterable<ToolAvailability>              $availability
+     */
     public function __construct(
         private readonly RegistryInterface $registry,
         private readonly RequestHandlerInterface $inner,
@@ -61,6 +65,7 @@ final class GuardedCallToolHandler implements RequestHandlerInterface
         private readonly ToolCallAuditor $auditor = new ToolCallAuditor(),
         private readonly ?WriteGate $writes = null,
         private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly iterable $availability = [],
     ) {
     }
 
@@ -86,7 +91,9 @@ final class GuardedCallToolHandler implements RequestHandlerInterface
         }
 
         $policy = $this->policies->get($request->name);
-        $decision = $this->access->decide($policy, $caller);
+        $decision = $this->isAvailable($request->name)
+            ? $this->access->decide($policy, $caller)
+            : AccessDecision::deny('This tool is not available on this installation.');
 
         if (!$decision->allowed) {
             $this->logger->warning('MCP tool call refused: {tool} for {user}: {reason}', [
@@ -175,5 +182,16 @@ final class GuardedCallToolHandler implements RequestHandlerInterface
         }
 
         return new Response($response->getId(), $result);
+    }
+
+    private function isAvailable(string $tool): bool
+    {
+        foreach ($this->availability as $check) {
+            if (!$check->isAvailable($tool)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

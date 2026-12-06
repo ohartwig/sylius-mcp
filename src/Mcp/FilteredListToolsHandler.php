@@ -29,11 +29,13 @@ use Mcp\Server\Session\SessionInterface;
  */
 final class FilteredListToolsHandler implements RequestHandlerInterface
 {
+    /** @param iterable<ToolAvailability> $availability */
     public function __construct(
         private readonly RegistryInterface $registry,
         private readonly ToolPolicyProvider $policies,
         private readonly ToolAccessDecider $access,
         private readonly McpCallerResolver $callers,
+        private readonly iterable $availability = [],
     ) {
     }
 
@@ -49,9 +51,21 @@ final class FilteredListToolsHandler implements RequestHandlerInterface
 
         $tools = array_values(array_filter(
             $this->registry->getTools()->references,
-            fn (Tool $tool): bool => $this->access->decide($this->policies->get($tool->name), $caller)->allowed,
+            fn (Tool $tool): bool => $this->isAvailable($tool->name)
+                && $this->access->decide($this->policies->get($tool->name), $caller)->allowed,
         ));
 
         return new Response($request->getId(), new ListToolsResult($tools));
+    }
+
+    private function isAvailable(string $tool): bool
+    {
+        foreach ($this->availability as $check) {
+            if (!$check->isAvailable($tool)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

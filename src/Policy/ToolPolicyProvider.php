@@ -21,7 +21,7 @@ namespace Koh\SyliusMcp\Policy;
  */
 final class ToolPolicyProvider
 {
-    /** @var array<string, array{class: ToolClass, idempotent?: bool, destructive?: bool, enabled?: bool}> */
+    /** @var array<string, array{class: ToolClass, idempotent?: bool, destructive?: bool, enabled?: bool, untrusted?: bool}> */
     private const BUILT_IN = [
         // sylius/mcp-server-plugin — read
         'search_products' => ['class' => ToolClass::Read],
@@ -46,6 +46,17 @@ final class ToolPolicyProvider
         'complete_checkout' => ['class' => ToolClass::HighRisk, 'idempotent' => false, 'destructive' => true, 'enabled' => false],
         // koh/sylius-mcp
         'content_product_search' => ['class' => ToolClass::Read],
+        // koh/sylius-mcp — file uploads (koh/mcp-upload, Path B). Only
+        // registered when koh_sylius_mcp.uploads is enabled. request_upload
+        // creates an upload intent and a presigned URL: state no customer
+        // sees, but state, so write. Its result and the status are the
+        // server's own words, not shop data. The two by-ref tools put a file
+        // into the catalogue or the CMS: high risk, so their first call is a
+        // preview that leaves the upload unconsumed.
+        'request_upload' => ['class' => ToolClass::Write, 'idempotent' => false, 'destructive' => false, 'untrusted' => false],
+        'get_upload_status' => ['class' => ToolClass::Read, 'untrusted' => false],
+        'add_product_image_by_ref' => ['class' => ToolClass::HighRisk, 'idempotent' => false, 'destructive' => false],
+        'upload_cms_media_by_ref' => ['class' => ToolClass::HighRisk, 'idempotent' => false, 'destructive' => false],
         // commerce application (src/Mcp/Tool)
         'list_articles' => ['class' => ToolClass::Read],
         'create_product' => ['class' => ToolClass::HighRisk, 'idempotent' => true, 'destructive' => false],
@@ -98,7 +109,7 @@ final class ToolPolicyProvider
             enabled: $override['enabled'] ?? $builtIn['enabled'] ?? true,
             idempotent: $override['idempotent'] ?? $builtIn['idempotent'] ?? null,
             destructive: $override['destructive'] ?? $builtIn['destructive'] ?? null,
-            untrusted: $override['untrusted'] ?? true,
+            untrusted: $override['untrusted'] ?? $builtIn['untrusted'] ?? true,
             unknown: null === $builtIn && [] === $override,
             // Only write tools can be confirmed: a read tool changes nothing
             // there would be to confirm.

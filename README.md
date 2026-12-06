@@ -443,6 +443,68 @@ The SDK registry keys tools by name, and the plugin and this package both ship a
 registry decides now: a tool from this package wins, whichever loader runs
 first, and the decision is logged on the `mcp` channel.
 
+### File uploads (koh/mcp-upload)
+
+Files reach the shop without going through the model or JSON-RPC: MCP only
+carries the metadata, the bytes go by a presigned `PUT` straight into a
+per-tenant staging bucket, and nothing becomes visible before its size,
+magic-byte type, SHA-256 and a clamd scan were checked. The core is
+[koh/mcp-upload](https://git.ole-hartwig.eu/ai-ready-platform/platform/mcp-upload);
+this bundle wires its Path B (ticket fallback, works in every MCP client).
+
+| Tool | Class | Arguments |
+|---|---|---|
+| `request_upload` | write (`dryRun`) | `name`, `size`, `mimeType`, `purpose`, `sha256?` → `{file_ref, upload: {method, url, headers, expiresAt}, browserUrl}` |
+| `get_upload_status` | read | `file_ref` → `issued`, `uploaded`, `finalized`, `failed`, `expired` |
+| `add_product_image_by_ref` | high risk (`confirm`) | `product`, `file_ref`, `type?` — JPEG, PNG, WebP, AVIF |
+| `upload_cms_media_by_ref` | high risk (`confirm`) | `file_ref`, `name`, `type` (`image`, `video`, `file`) — images, MP4/WebM, PDF |
+
+`purpose` is the name of the target tool. Every file is at most 25 MiB. The
+by-ref tools follow the write gate: their first call is a preview that reads
+the upload's state and consumes nothing; the confirmed call finalizes. A
+product image on an enabled product is refused by the built-in draft rule
+(`writes.drafts.add_product_image_by_ref.refuse_live_product`), like
+`update_product`. `request_upload` refuses a purpose whose tool the caller may
+not run. The upload is bound to the admin user id and the tenant; another
+administrator's or tenant's `file_ref` reads like an unknown one.
+
+```yaml
+# config/packages/koh_sylius_mcp.yaml
+koh_sylius_mcp:
+    uploads:
+        enabled: true                                   # registers the tools
+        tenant: '%env(MCP_UPLOAD_TENANT)%'              # empty: off
+        staging_bucket: '%env(MCP_UPLOAD_STAGING_BUCKET)%'
+        region: '%env(MCP_UPLOAD_STAGING_REGION)%'
+        admin_origin: '%env(MCP_UPLOAD_ADMIN_ORIGIN)%'  # https://admin.example.com
+        clamd: { host: '%env(MCP_UPLOAD_CLAMD_HOST)%', port: '%env(MCP_UPLOAD_CLAMD_PORT)%' }
+```
+
+The tools are offered only once tenant, bucket and admin origin are set;
+until then they are absent from `tools/list` and refused on `tools/call`.
+
+**What the application adds:**
+
+- the tables `mcp_upload_intent` and `mcp_upload_audit`: a Doctrine migration
+  from `Koh\McpUpload\Schema\UploadSchema` (`UploadSchema::toSql($platform)`),
+  and `doctrine.dbal.schema_filter` excluding `mcp_upload_*` so the ORM
+  schema comparison leaves them alone;
+- the route import (`@KohSyliusMcpBundle/config/routes.php`, already there for
+  the server card) and an `access_control` entry for `^/admin/mcp/upload`: the
+  browser page (`GET /admin/mcp/upload/{ticket}`) needs the administrator the
+  upload belongs to, behind the admin firewall;
+- `php bin/console koh:mcp-upload:cleanup` every 15 minutes (it does nothing
+  while uploads are off);
+- for CMS media, a service implementing
+  `Koh\SyliusMcp\Upload\Target\CmsMediaWriter`, aliased to the interface.
+  Product images use Sylius' image uploader (`sylius.uploader.image`); alias
+  `ProductImageWriter` to replace it.
+
+The infrastructure needs: the staging bucket with CORS for `PUT` from the admin
+origin, the app role allowed to sign into `staging/` and read/write/delete
+`staging/` and `checked/`, egress from the app pod to the bucket and to clamd
+(`clamd.clamav.svc.cluster.local:3310`).
+
 ### Server card
 
 `/.well-known/mcp/server-card.json` lists the tools of the MCP registry — the
