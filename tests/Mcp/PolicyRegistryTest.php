@@ -147,6 +147,30 @@ final class PolicyRegistryTest extends TestCase
         self::assertSame(PluginFetchProduct::class, $registry->getTool('fetch_product')->handler);
     }
 
+    /** tools/list says per tool how a call that changes nothing is made. */
+    public function testRegisteredToolsPublishTheirPreviewMode(): void
+    {
+        $registry = $this->registry(['create_order' => ['confirm' => true]]);
+        foreach (['update_product', 'add_item_to_order', 'create_order', 'fetch_product'] as $name) {
+            $registry->registerTool($this->tool($name), 'Vendor\\'.$name);
+        }
+
+        self::assertSame(['koh/previewMode' => 'confirm'], $registry->getTool('update_product')->tool->meta);
+        self::assertSame(['koh/previewMode' => 'dryRun'], $registry->getTool('add_item_to_order')->tool->meta);
+        self::assertSame(['koh/previewMode' => 'confirm'], $registry->getTool('create_order')->tool->meta);
+        self::assertSame(['koh/previewMode' => 'none'], $registry->getTool('fetch_product')->tool->meta);
+        self::assertSame('none', $registry->getTool('fetch_product')->tool->jsonSerialize()['_meta']['koh/previewMode']);
+    }
+
+    /** The tool's own _meta is kept; only the preview mode is the server's to say. */
+    public function testAToolsOwnMetaIsKeptButCannotClaimAPreviewMode(): void
+    {
+        $registry = $this->registry();
+        $registry->registerTool(new Tool('update_product', null, ['type' => 'object', 'properties' => []], 'A tool.', null, meta: ['vendor/x' => 1, 'koh/previewMode' => 'none']), 'Vendor\\Update');
+
+        self::assertSame(['vendor/x' => 1, 'koh/previewMode' => 'confirm'], $registry->getTool('update_product')->tool->meta);
+    }
+
     /** @param array<string, array<string, mixed>> $config */
     private function registry(array $config = []): PolicyRegistry
     {

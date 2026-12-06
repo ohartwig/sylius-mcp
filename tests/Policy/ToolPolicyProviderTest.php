@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Koh\SyliusMcp\Tests\Policy;
 
+use Koh\SyliusMcp\Policy\PreviewMode;
 use Koh\SyliusMcp\Policy\ToolClass;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
 use Mcp\Schema\ToolAnnotations;
@@ -116,5 +117,38 @@ final class ToolPolicyProviderTest extends TestCase
 
         self::assertTrue($hints->destructiveHint);
         self::assertFalse($hints->idempotentHint);
+    }
+
+    /**
+     * The preview mode the portal gateway pins per tool: high-risk tools
+     * preview without `confirm`, other writes with `dryRun`, reads need none.
+     */
+    public function testThePreviewModeFollowsClassAndConfirmation(): void
+    {
+        $policies = new ToolPolicyProvider();
+        $expected = [
+            'fetch_product' => PreviewMode::None,
+            'list_articles' => PreviewMode::None,
+            'content_product_search' => PreviewMode::None,
+            'add_item_to_order' => PreviewMode::DryRun,
+            'create_order' => PreviewMode::DryRun,
+            'update_order_address' => PreviewMode::DryRun,
+            'select_payment_method' => PreviewMode::DryRun,
+            'select_shipping_method' => PreviewMode::DryRun,
+            'complete_checkout' => PreviewMode::Confirm,
+            'create_product' => PreviewMode::Confirm,
+            'import_product' => PreviewMode::Confirm,
+            'update_product' => PreviewMode::Confirm,
+            'create_article' => PreviewMode::Confirm,
+            'update_article' => PreviewMode::Confirm,
+            'some_unclassified_tool' => PreviewMode::Confirm,
+        ];
+        foreach ($expected as $tool => $mode) {
+            self::assertSame($mode, $policies->get($tool)->previewMode(), $tool);
+        }
+
+        self::assertSame(PreviewMode::DryRun, (new ToolPolicyProvider(['update_product' => ['confirm' => false]]))->get('update_product')->previewMode());
+        self::assertSame(PreviewMode::DryRun, (new ToolPolicyProvider([], 'high_risk', false))->get('update_product')->previewMode());
+        self::assertSame(PreviewMode::Confirm, (new ToolPolicyProvider(['create_order' => ['confirm' => true]]))->get('create_order')->previewMode());
     }
 }

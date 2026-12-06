@@ -42,6 +42,44 @@ final class ToolCallAuditorTest extends TestCase
         self::assertSame('203.0.113.7', $context['ip']);
         self::assertSame(['code' => 'MUG'], $context['arguments']);
         self::assertIsInt($context['duration_ms']);
+        self::assertNull($context['act']);
+        self::assertNull($context['exchange_id']);
+        self::assertNull($context['portal_link']);
+    }
+
+    /**
+     * THR-PMG-026: a call through the portal gateway names the actor (the
+     * gateway, the person's grant, the assistant), the exchange — the subject
+     * token's jti, which the portal audit records too — and the link, beside
+     * the administrator.
+     */
+    public function testAPortalCallRecordsActorExchangeAndLink(): void
+    {
+        $logger = new MemoryLogger();
+        (new ToolCallAuditor($logger))->record(
+            'update_product',
+            (new ToolPolicyProvider())->get('update_product'),
+            new McpCaller(
+                'admin@example.com',
+                ['mcp:read', 'mcp:write'],
+                77,
+                null,
+                '198.51.100.2',
+                act: ['sub' => 'portal-gateway', 'grant' => 'grant-9', 'client_id' => 'assistant-3'],
+                exchangeId: 'jti-1',
+                portalLink: '5',
+            ),
+            ['code' => 'MUG'],
+            'preview',
+            microtime(true),
+        );
+
+        $context = $logger->records[0]['context'];
+        self::assertSame('admin@example.com', $context['user']);
+        self::assertSame(77, $context['token_id']);
+        self::assertSame(['sub' => 'portal-gateway', 'grant' => 'grant-9', 'client_id' => 'assistant-3'], $context['act']);
+        self::assertSame('jti-1', $context['exchange_id']);
+        self::assertSame('5', $context['portal_link']);
     }
 
     /** A cart's tokenValue is a bearer credential; addresses and e-mails are personal data. */

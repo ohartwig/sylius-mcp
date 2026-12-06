@@ -43,6 +43,9 @@ final class McpCallerResolver
         $scopes = $token->hasAttribute(McpTokenAttributes::SCOPES) ? $token->getAttribute(McpTokenAttributes::SCOPES) : null;
         $tokenId = $token->hasAttribute(McpTokenAttributes::TOKEN_ID) ? $token->getAttribute(McpTokenAttributes::TOKEN_ID) : null;
         $clientId = $token->hasAttribute(McpTokenAttributes::CLIENT_ID) ? $token->getAttribute(McpTokenAttributes::CLIENT_ID) : null;
+        $act = $token->hasAttribute(McpTokenAttributes::ACT) ? $token->getAttribute(McpTokenAttributes::ACT) : null;
+        $exchangeId = $token->hasAttribute(McpTokenAttributes::EXCHANGE_ID) ? $token->getAttribute(McpTokenAttributes::EXCHANGE_ID) : null;
+        $portalLink = $token->hasAttribute(McpTokenAttributes::PORTAL_LINK) ? $token->getAttribute(McpTokenAttributes::PORTAL_LINK) : null;
 
         return new McpCaller(
             user: $token->getUserIdentifier(),
@@ -50,6 +53,31 @@ final class McpCallerResolver
             tokenId: \is_int($tokenId) ? $tokenId : null,
             clientId: \is_string($clientId) ? $clientId : null,
             ip: $ip,
+            act: self::act($act),
+            exchangeId: \is_string($exchangeId) && '' !== $exchangeId ? $exchangeId : null,
+            portalLink: (\is_int($portalLink) || (\is_string($portalLink) && '' !== $portalLink)) ? (string) $portalLink : null,
         );
+    }
+
+    /**
+     * Only the three members the exchange defines, and only as strings: the
+     * actor goes into the audit record verbatim.
+     *
+     * @return array{sub?: string, grant?: string, client_id?: string}|null
+     */
+    private static function act(mixed $act): ?array
+    {
+        if (!\is_array($act)) {
+            return null;
+        }
+
+        $known = [];
+        foreach (['sub', 'grant', 'client_id'] as $member) {
+            if (isset($act[$member]) && \is_string($act[$member])) {
+                $known[$member] = $act[$member];
+            }
+        }
+
+        return [] === $known ? null : $known;
     }
 }

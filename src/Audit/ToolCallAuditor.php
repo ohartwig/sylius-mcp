@@ -15,7 +15,9 @@ use Psr\Log\NullLogger;
 
 /**
  * One audit record per tools/call: who, through which token and client, from
- * where, called what with which arguments, and what came of it.
+ * where, called what with which arguments, and what came of it. For a token
+ * from portal token exchange also on whose behalf: the actor, the exchange id
+ * and the portal link.
  *
  * The handbook's agent governance requires every agent action to be logged
  * with the triggering identity, the tool and its parameters (sensitive values
@@ -94,6 +96,12 @@ final class ToolCallAuditor
             'client_id' => $caller->clientId,
             'scopes' => $caller->scopes,
             'ip' => $caller->ip,
+            // Portal token exchange (THR-PMG-026): the actor, the exchange —
+            // the subject token's jti, also in the portal's audit — and the
+            // link. Null for a direct token.
+            'act' => $caller->act,
+            'exchange_id' => $caller->exchangeId,
+            'portal_link' => $caller->portalLink,
             'arguments' => $this->redact($arguments),
             'arguments_sha256' => hash('sha256', (string) json_encode($arguments, \JSON_PARTIAL_OUTPUT_ON_ERROR | \JSON_UNESCAPED_UNICODE)),
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),

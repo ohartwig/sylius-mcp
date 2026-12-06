@@ -28,7 +28,7 @@ use Psr\Log\NullLogger;
  * source registered it — sylius/mcp-server-plugin's tools and this package's,
  * which the mcp-bundle registers from the container, a custom loader, or the
  * SDK's file-based discovery. Since mcp/sdk 0.6 all of them call
- * registerTool(). That makes it the one place where three things can be
+ * registerTool(). That makes it the one place where four things can be
  * decided for all of them alike:
  *
  *  - **Switched off** (`koh_sylius_mcp.tools.<name>.enabled: false`): the tool
@@ -38,6 +38,10 @@ use Psr\Log\NullLogger;
  *    replace whatever the tool did or did not declare. The plugin's tools
  *    declare none, and a client cannot tell `fetch_order` from
  *    `complete_checkout` without them.
+ *  - **Preview mode**: `_meta["koh/previewMode"]` says how a call can be
+ *    made that changes nothing — `confirm`, `dryRun` or `none` — so a
+ *    gateway that previews on a person's behalf can check its pinned list
+ *    against what the server enforces.
  *  - **Name conflicts**: the SDK registry keys tools by name and lets the last
  *    registration win, so two tools called `fetch_product` silently overwrite
  *    each other in whatever order they happen to be registered. Here a tool
@@ -52,6 +56,9 @@ final class PolicyRegistry implements RegistryInterface
     public const DRY_RUN = 'dryRun';
 
     public const CONFIRM = 'confirm';
+
+    /** Key in a tool's _meta that names its {@see \Koh\SyliusMcp\Policy\PreviewMode}. */
+    public const META_PREVIEW_MODE = 'koh/previewMode';
 
     /** @var array<string, string> tool name => class of the handler that holds it */
     private array $owners = [];
@@ -122,7 +129,9 @@ final class PolicyRegistry implements RegistryInterface
             description: $description,
             annotations: $policy->annotations($tool->annotations),
             icons: $tool->icons,
-            meta: $tool->meta,
+            // The preview mode is what the gate enforces, so it replaces
+            // whatever the tool may have said under the same key.
+            meta: [...($tool->meta ?? []), self::META_PREVIEW_MODE => $policy->previewMode()->value],
             outputSchema: $tool->outputSchema,
         );
     }

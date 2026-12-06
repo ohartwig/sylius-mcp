@@ -31,6 +31,20 @@ final class McpTokenAttributes
     /** string|null — RFC 8707 resource the token is bound to. */
     public const AUDIENCE = 'koh_mcp.audience';
 
+    /**
+     * array{sub: string, grant: string, client_id: string}|absent — the RFC 8693
+     * actor of a token issued by portal token exchange: the gateway (`sub`),
+     * the portal grant and the assistant's client id at the portal. Absent on
+     * a directly issued token.
+     */
+    public const ACT = 'koh_mcp.act';
+
+    /** string|absent — id of the token exchange (the subject token's jti); absent on a direct token. */
+    public const EXCHANGE_ID = 'koh_mcp.exchange_id';
+
+    /** int|string|absent — id of the portal link the exchanged token was issued through; absent on a direct token. */
+    public const PORTAL_LINK = 'koh_mcp.portal_link';
+
     private function __construct()
     {
     }

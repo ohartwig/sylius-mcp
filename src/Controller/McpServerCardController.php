@@ -67,6 +67,7 @@ final class McpServerCardController
                     'name' => $tool->name,
                     'description' => $tool->description,
                     'annotations' => $tool->annotations?->jsonSerialize(),
+                    '_meta' => $tool->meta,
                 ], static fn (mixed $value): bool => null !== $value),
                 $tools,
             ),

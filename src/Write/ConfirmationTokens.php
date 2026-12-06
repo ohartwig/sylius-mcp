@@ -33,6 +33,14 @@ use Psr\Cache\CacheItemPoolInterface;
  * second agent with another token. It expires after {@see self::$ttl}
  * seconds and, where a cache pool is wired, works once.
  *
+ * A token from portal token exchange lives five minutes and the portal
+ * gateway exchanges again whenever it needs one, so the preview and the
+ * confirming call may arrive with two different access tokens. For such a
+ * caller the token is bound to the portal link and the administrator instead
+ * of the access token: the link is the standing permission both access tokens
+ * came from, and a second link — another person, another portal — still
+ * cannot use it. A direct token keeps the binding to the access token.
+ *
  * Stateless otherwise: an HMAC over the binding with the application secret,
  * so there is no table to clean up.
  */
@@ -103,7 +111,8 @@ final class ConfirmationTokens
             $tool,
             self::canonical($arguments),
             $caller->user,
-            $caller->tokenId,
+            // Tagged, so a link id can never sign the same as a token id.
+            $caller->viaPortal() ? ['portal_link' => $caller->portalLink] : $caller->tokenId,
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
 
         return rtrim(strtr(base64_encode(hash_hmac('sha256', $binding, $this->secret, true)), '+/', '-_'), '=');
