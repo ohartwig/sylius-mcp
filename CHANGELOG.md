@@ -1,3 +1,9 @@
+## [4.2.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.6...v4.2.0) (2026-12-06)
+
+### :sparkles: Features
+
+* **security:** carry portal token exchange facts and publish preview modes ([99f7865](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/99f786521c27fd71ccc3dbde6bce8c4e8d598b1a))
+
 ## [4.1.6](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.5...v4.1.6) (2026-12-05)
 
 ### :repeat: Chores
