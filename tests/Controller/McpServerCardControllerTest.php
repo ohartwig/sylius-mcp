@@ -59,6 +59,7 @@ final class McpServerCardControllerTest extends TestCase
             ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false],
             $card['tools'][0]['annotations'],
         );
+        self::assertSame(['koh/previewMode' => 'confirm'], $card['tools'][0]['_meta']);
     }
 
     /**

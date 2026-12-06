@@ -302,6 +302,31 @@ seconds (300) and works once (when `cache.app` is available). This is the
 stand-in for MCP elicitation, which mcp/sdk 0.3 did not implement.
 `tools.<name>.confirm` overrides it per tool.
 
+**Preview mode per tool.** tools/list (and the server card) publish under
+`_meta["koh/previewMode"]` how a call is made that changes nothing, as the
+write gate enforces it:
+
+| `koh/previewMode` | Tools (defaults) | A call that changes nothing |
+|---|---|---|
+| `confirm` | every `high_risk` tool that needs confirmation: `create_product`, `import_product`, `update_product`, `create_article`, `update_article`, `complete_checkout` (off by default), unclassified tools | without `confirm` (or with `dryRun: true`): preview + confirm token |
+| `dryRun` | other write tools: `create_order`, `add_item_to_order`, `update_order_address`, `select_payment_method`, `select_shipping_method`, and any `high_risk` tool with `confirm: false` | with `dryRun: true`: preview, no token |
+| `none` | read tools | — |
+
+A gateway that previews on a person's behalf (the portal's MCP gateway) pins
+this per tool and sends a first call only to tools whose published mode
+matches its pin.
+
+**Portal token exchange.** A token that koh/sylius-mcp-oauth issues by
+portal token exchange (RFC 8693) carries three more security-token
+attributes: `koh_mcp.act` (the actor: gateway `sub`, portal `grant`,
+assistant `client_id`), `koh_mcp.exchange_id` (the subject token's `jti`) and
+`koh_mcp.portal_link` (the link id). Such a token lives 300 seconds, and the
+gateway exchanges again for the confirming call, so for these callers the
+confirm token is bound to **portal link and administrator** instead of the
+access token. A second link — another person, another portal — still cannot
+use it. Tokens without these attributes, i.e. every directly connected
+client, keep the binding to the access token; nothing changes for them.
+
 **What the confirmation is, and what it is not.** The token goes to the agent
 and comes back from the agent. It binds the executing call to the preview
 (same tool, same arguments, same administrator and token, once, within the
@@ -338,6 +363,7 @@ exist — leaves one record on the monolog channel **`koh_mcp_audit`**:
 | `tool`, `class` | what was called |
 | `outcome` | `ok`, `tool_error`, `error`, `denied` (with `reason`), `unknown_tool` |
 | `user`, `token_id`, `client_id`, `scopes`, `ip` | who, through which token and OAuth client, from where |
+| `act`, `exchange_id`, `portal_link` | for a token from portal token exchange: the actor (`sub`, `grant`, `client_id` at the portal), the exchange (the subject token's `jti`, also in the portal's audit) and the portal link; `null` for a direct token |
 | `arguments` | redacted (keys naming tokens, passwords, e-mail, phone, address … become `[redacted]`) and cut to `audit.argument_max_length` characters per string (default 200) |
 | `arguments_sha256` | hash of the complete arguments, to match two records without storing either |
 | `duration_ms` | |

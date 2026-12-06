@@ -60,6 +60,31 @@ trait McpSecurityFixtures
         return [$storage, $requests];
     }
 
+    /**
+     * A caller behind a token from portal token exchange: no OAuth client of
+     * the shop, an actor, an exchange id and a portal link.
+     *
+     * @param list<string> $scopes
+     */
+    private static function portalCallers(int $tokenId = 77, int|string $link = 5, string $exchangeId = 'jti-1', string $user = 'admin@example.com', array $scopes = ['mcp:read', 'mcp:write']): McpCallerResolver
+    {
+        $roles = ['ROLE_ADMINISTRATION_ACCESS'];
+        $storage = new TokenStorage();
+        $token = new UsernamePasswordToken(new InMemoryUser($user, null, $roles), 'mcp', $roles);
+        $token->setAttribute(McpTokenAttributes::SCOPES, $scopes);
+        $token->setAttribute(McpTokenAttributes::TOKEN_ID, $tokenId);
+        $token->setAttribute(McpTokenAttributes::CLIENT_ID, null);
+        $token->setAttribute(McpTokenAttributes::ACT, ['sub' => 'portal-gateway', 'grant' => 'grant-9', 'client_id' => 'assistant-3']);
+        $token->setAttribute(McpTokenAttributes::EXCHANGE_ID, $exchangeId);
+        $token->setAttribute(McpTokenAttributes::PORTAL_LINK, $link);
+        $storage->setToken($token);
+
+        $requests = new RequestStack();
+        $requests->push(Request::create('https://shop.example.com/_mcp', 'POST', server: ['REMOTE_ADDR' => '198.51.100.2']));
+
+        return new McpCallerResolver($storage, $requests, consoleIsOperator: false);
+    }
+
     /** @param list<string> $granted */
     private static function checker(array $granted): AuthorizationCheckerInterface
     {

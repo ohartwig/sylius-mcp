@@ -11,6 +11,8 @@ use Doctrine\Persistence\ObjectRepository;
 use Koh\SyliusMcp\Mcp\GuardedCallToolHandler;
 use Koh\SyliusMcp\Mcp\PolicyRegistry;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
+use Koh\SyliusMcp\Security\McpCallerResolver;
+use Koh\SyliusMcp\Security\McpTokenAttributes;
 use Koh\SyliusMcp\Tests\Support\McpHarness;
 use Koh\SyliusMcp\Tests\Support\McpSecurityFixtures;
 use Koh\SyliusMcp\Tests\Support\RecordingTool;
@@ -197,7 +199,75 @@ final class WriteFlowTest extends TestCase
         self::assertStringNotContainsString('secret-host', $response->message);
     }
 
-    private function handler(?PolicyRegistry $registry = null, ?ToolPolicyProvider $policies = null, bool $live = false): GuardedCallToolHandler
+    /**
+     * What the portal gateway relies on for its first call: a high-risk tool
+     * called without `confirm`, or with `dryRun: true`, changes nothing and
+     * answers with a preview and a confirm token.
+     */
+    public function testAHighRiskCallWithDryRunChangesNothingAndCarriesAToken(): void
+    {
+        $result = self::callTool($this->handler(), 'create_product', ['code' => 'NEW', 'dryRun' => true]);
+
+        self::assertFalse($result->isError, self::text($result));
+        self::assertSame([], $this->tools['create_product']->calls);
+        $preview = $result->structuredContent['data'] ?? [];
+        self::assertTrue($preview['dry_run']);
+        self::assertFalse($preview['executed']);
+        self::assertIsString($preview['confirm']);
+    }
+
+    /** A low-risk write with `dryRun: true` changes nothing, whoever calls. */
+    public function testAPortalDryRunOfALowRiskWriteChangesNothing(): void
+    {
+        $result = self::callTool($this->handler(callers: self::portalCallers()), 'add_item_to_order', ['code' => 'MUG', 'dryRun' => true]);
+
+        self::assertFalse($result->isError, self::text($result));
+        self::assertSame([], $this->tools['add_item_to_order']->calls);
+        self::assertFalse($result->structuredContent['data']['executed'] ?? null);
+    }
+
+    /**
+     * The portal gateway previews with one exchanged token and confirms with
+     * the next (they live 300 s): the confirm token is bound to the portal
+     * link and the administrator, not to the access token.
+     */
+    public function testAPortalPreviewIsConfirmedAfterAFreshTokenExchange(): void
+    {
+        $first = self::callTool($this->handler(callers: self::portalCallers(tokenId: 77, exchangeId: 'jti-1')), 'update_product', ['code' => 'MUG', 'description' => 'New text']);
+        self::assertSame([], $this->tools['update_product']->calls, 'the preview changed nothing');
+        $confirm = $first->structuredContent['data']['confirm'] ?? null;
+        self::assertIsString($confirm);
+
+        $second = self::callTool($this->handler(callers: self::portalCallers(tokenId: 78, exchangeId: 'jti-2')), 'update_product', ['code' => 'MUG', 'description' => 'New text', 'confirm' => $confirm]);
+
+        self::assertFalse($second->isError, self::text($second));
+        self::assertSame([['code' => 'MUG', 'description' => 'New text']], $this->tools['update_product']->calls);
+    }
+
+    public function testAPortalConfirmTokenDoesNotWorkThroughAnotherLink(): void
+    {
+        $confirm = self::callTool($this->handler(callers: self::portalCallers(link: 5)), 'update_product', ['code' => 'MUG', 'description' => 'New text'])->structuredContent['data']['confirm'] ?? null;
+
+        $result = self::callTool($this->handler(callers: self::portalCallers(tokenId: 78, link: 6)), 'update_product', ['code' => 'MUG', 'description' => 'New text', 'confirm' => $confirm]);
+
+        self::assertTrue($result->isError);
+        self::assertSame([], $this->tools['update_product']->calls);
+    }
+
+    /** A direct connector keeps today's binding: a confirm token does not outlive its access token. */
+    public function testADirectConfirmTokenDoesNotWorkWithAnotherAccessToken(): void
+    {
+        $confirm = self::callTool($this->handler(), 'update_product', ['code' => 'MUG', 'description' => 'New text'])->structuredContent['data']['confirm'] ?? null;
+        [$storage, $requests] = self::securityState();
+        $storage->getToken()?->setAttribute(McpTokenAttributes::TOKEN_ID, 43);
+
+        $result = self::callTool($this->handler(callers: new McpCallerResolver($storage, $requests, consoleIsOperator: false)), 'update_product', ['code' => 'MUG', 'description' => 'New text', 'confirm' => $confirm]);
+
+        self::assertTrue($result->isError);
+        self::assertSame([], $this->tools['update_product']->calls);
+    }
+
+    private function handler(?PolicyRegistry $registry = null, ?ToolPolicyProvider $policies = null, bool $live = false, ?McpCallerResolver $callers = null): GuardedCallToolHandler
     {
         $registry ??= $this->registry;
         $products = $this->createStub(ObjectRepository::class);
@@ -208,7 +278,7 @@ final class WriteFlowTest extends TestCase
             new CallToolHandler($registry, new ReferenceHandler()),
             $policies ?? new ToolPolicyProvider(),
             self::decider(),
-            self::callers(),
+            $callers ?? self::callers(),
             writes: new WriteGate(
                 new DraftPolicy($live, [], $products),
                 new ConfirmationTokens('secret'),

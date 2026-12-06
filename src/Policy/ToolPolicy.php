@@ -31,6 +31,16 @@ final readonly class ToolPolicy
     ) {
     }
 
+    /** What the write gate does with a call that is not yet meant to act. */
+    public function previewMode(): PreviewMode
+    {
+        if (!$this->class->isWrite()) {
+            return PreviewMode::None;
+        }
+
+        return $this->confirm ? PreviewMode::Confirm : PreviewMode::DryRun;
+    }
+
     /**
      * The hints a client sees in tools/list.
      *
