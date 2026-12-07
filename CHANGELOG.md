@@ -1,3 +1,9 @@
+## [4.4.1](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.4.0...v4.4.1) (2026-12-07)
+
+### :bug: Fixes
+
+* **deps:** update dependency async-aws/core to ^1.30.0 ([427f555](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/427f555f9adf36b3bd47c3a38bc578bda4476e3a))
+
 ## [4.4.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.3.0...v4.4.0) (2026-12-07)
 
 ### :sparkles: Features
