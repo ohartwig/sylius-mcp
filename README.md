@@ -480,10 +480,21 @@ koh_sylius_mcp:
         region: '%env(MCP_UPLOAD_STAGING_REGION)%'
         admin_origin: '%env(MCP_UPLOAD_ADMIN_ORIGIN)%'  # https://admin.example.com
         clamd: { host: '%env(MCP_UPLOAD_CLAMD_HOST)%', port: '%env(MCP_UPLOAD_CLAMD_PORT)%' }
+        # signer_role_arn defaults to '%env(default::MCP_UPLOAD_SIGNER_ROLE_ARN)%'
 ```
 
 The tools are offered only once tenant, bucket and admin origin are set;
 until then they are absent from `tools/list` and refused on `tools/call`.
+
+**Signer role.** Upload URLs are signed with `signer_role_arn`
+(`MCP_UPLOAD_SIGNER_ROLE_ARN`, e.g. `koh-web-<tenant>-mcp-signer`), a role that
+may only `PutObject` under `staging/`, entered with the pod's web identity
+token (koh/mcp-upload `WebIdentitySignerCredentialsProvider`). HEAD, copy,
+read and delete in finalize keep the application's own credentials. Against
+AWS the setting is required: without it (or with a value that is not a role
+ARN, or no `AWS_WEB_IDENTITY_TOKEN_FILE`) uploads stay off and the reason is
+logged once. Only with a local `endpoint` may the default credential chain
+sign.
 
 **What the application adds:**
 

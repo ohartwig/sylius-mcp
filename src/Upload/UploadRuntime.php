@@ -19,6 +19,8 @@ use Koh\McpUpload\Scan\MalwareScanner;
 use Koh\McpUpload\Storage\AsyncAws\AsyncAwsStagingStorage;
 use Koh\McpUpload\Storage\Signing\AsyncAwsCredentialsProvider;
 use Koh\McpUpload\Storage\Signing\RefreshingCredentialsProvider;
+use Koh\McpUpload\Storage\Signing\SigningCredentialsProvider;
+use Koh\McpUpload\Storage\Signing\WebIdentitySignerCredentialsProvider;
 use Koh\McpUpload\Storage\StagingStorage;
 use Koh\McpUpload\UploadConfig;
 use Koh\McpUpload\UploadCore;
@@ -167,6 +169,25 @@ final class UploadRuntime
         }
     }
 
+    /**
+     * The identity a presigned URL carries: the signer role, which may only
+     * PutObject under staging/. Against AWS there is no fallback to the
+     * application's role — without a signer role the feature stays off.
+     * Only a local endpoint (MinIO, static keys) may sign with the default
+     * chain.
+     */
+    private function signingCredentials(Configuration $configuration): SigningCredentialsProvider
+    {
+        if ('' !== $this->settings->signerRoleArn) {
+            return new WebIdentitySignerCredentialsProvider($this->settings->signerRoleArn, $this->settings->region, null, null, $this->logger);
+        }
+        if (null === $this->settings->endpoint) {
+            throw new \InvalidArgumentException('uploads.signer_role_arn (MCP_UPLOAD_SIGNER_ROLE_ARN) is required against AWS: upload URLs are signed only with the signer role.');
+        }
+
+        return new AsyncAwsCredentialsProvider(ChainProvider::createDefaultChain(null, $this->logger), $configuration);
+    }
+
     private function s3Storage(UploadConfig $config): StagingStorage
     {
         $options = [Configuration::OPTION_REGION => $this->settings->region];
@@ -177,12 +198,11 @@ final class UploadRuntime
             $options[Configuration::OPTION_PATH_STYLE_ENDPOINT] = 'true';
         }
 
-        // Signing gets its own chain without async-aws' CacheProvider, so a
-        // refresh really fetches a new IRSA session (koh/mcp-upload README).
-        $signing = new RefreshingCredentialsProvider(
-            new AsyncAwsCredentialsProvider(ChainProvider::createDefaultChain(null, $this->logger), Configuration::create($options)),
-            $this->clock,
-        );
+        // Signing gets its own provider without async-aws' CacheProvider, so
+        // a refresh really fetches a new session (koh/mcp-upload README). The
+        // S3 client below keeps the application's role for HEAD, copy, GET
+        // and DELETE; only the URL is signed with the signer role.
+        $signing = new RefreshingCredentialsProvider($this->signingCredentials(Configuration::create($options)), $this->clock);
 
         return new AsyncAwsStagingStorage(
             new S3Client($options, null, null, $this->logger),
