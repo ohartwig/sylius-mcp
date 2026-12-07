@@ -9,6 +9,7 @@ namespace Koh\SyliusMcp\Tests\Mcp;
 
 use Koh\SyliusMcp\Mcp\PolicyRegistry;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
+use Koh\SyliusMcp\Tests\Support\MemoryLogger;
 use Koh\SyliusMcp\Tool\ContentAwareProductSearchTool;
 use Koh\SyliusMcp\Tool\FetchProductTool;
 use Mcp\Capability\Registry;
@@ -169,6 +170,71 @@ final class PolicyRegistryTest extends TestCase
         $registry->registerTool(new Tool('update_product', null, ['type' => 'object', 'properties' => []], 'A tool.', null, meta: ['vendor/x' => 1, 'koh/previewMode' => 'none']), 'Vendor\\Update');
 
         self::assertSame(['vendor/x' => 1, 'koh/previewMode' => 'confirm'], $registry->getTool('update_product')->tool->meta);
+    }
+
+    /** The write controls are advertised exactly: dryRun on every write tool, confirm where the gate asks for it. */
+    public function testWriteToolsAdvertiseTheirControlsExactly(): void
+    {
+        $registry = $this->registry();
+        $registry->registerTool(new Tool('update_product', null, ['type' => 'object', 'properties' => ['code' => ['type' => 'string']]], "Changes a product.  \n", null), 'Vendor\\Update');
+
+        $tool = $registry->getTool('update_product')->tool;
+        self::assertSame([
+            'code' => ['type' => 'string'],
+            'dryRun' => ['type' => 'boolean', 'default' => false, 'description' => 'Preview only: report what the call would change, change nothing.'],
+            'confirm' => ['type' => 'string', 'description' => 'Confirmation token from the preview of this exact call. Without it the call is a preview.'],
+        ], $tool->inputSchema['properties']);
+        self::assertSame('Changes a product. Needs confirmation: call it first without `confirm` to get a preview and a confirm token, show the preview to the user, then call again with the same arguments plus `confirm`.', $tool->description);
+    }
+
+    /** A read tool is served as it came: no controls, no added words. */
+    public function testAReadToolGetsNoControls(): void
+    {
+        $registry = $this->registry();
+        $registry->registerTool($this->tool('fetch_product'), 'Vendor\\Fetch');
+
+        $tool = $registry->getTool('fetch_product')->tool;
+        self::assertEquals(['type' => 'object', 'properties' => new \stdClass()], $tool->inputSchema);
+        self::assertSame('A tool.', $tool->description);
+    }
+
+    /** A tool with an argument of either name keeps its own schema: ours would shadow it. */
+    public function testAToolsOwnControlNameIsNotShadowed(): void
+    {
+        $registry = $this->registry();
+        $registry->registerTool(new Tool('update_product', null, ['type' => 'object', 'properties' => ['dryRun' => ['type' => 'string']]], 'Own.', null), 'Vendor\\Update');
+
+        $tool = $registry->getTool('update_product')->tool;
+        self::assertSame(['dryRun' => ['type' => 'string']], $tool->inputSchema['properties']);
+        self::assertSame('Own.', $tool->description);
+    }
+
+    public function testAnUnregisteredToolIsGone(): void
+    {
+        $registry = $this->registry();
+        $registry->registerTool($this->tool('fetch_product'), FetchProductTool::class);
+        $registry->unregisterTool('fetch_product');
+
+        $this->expectException(ToolNotFoundException::class);
+        $registry->getTool('fetch_product');
+    }
+
+    /** Why a tool is missing or replaced is in the operator log, by name. */
+    public function testDroppedAndReplacedToolsAreLoggedByName(): void
+    {
+        $logger = new MemoryLogger();
+        $registry = new PolicyRegistry(new Registry(), new ToolPolicyProvider(['search_products' => ['enabled' => false]]), $logger);
+        $registry->registerTool($this->tool('search_products'), 'Vendor\\Search');
+        $registry->registerTool($this->tool('fetch_product'), FetchProductTool::class);
+        $registry->registerTool($this->tool('fetch_product'), PluginFetchProduct::class);
+        $registry->registerTool($this->tool('update_product'), 'Vendor\\One');
+        $registry->registerTool($this->tool('update_product'), 'Vendor\\Two');
+
+        self::assertSame([
+            ['info', ['tool' => 'search_products']],
+            ['notice', ['tool' => 'fetch_product', 'owner' => PluginFetchProduct::class, 'holder' => FetchProductTool::class]],
+            ['notice', ['tool' => 'update_product', 'owner' => 'Vendor\\Two', 'holder' => 'Vendor\\One']],
+        ], array_map(static fn (array $r): array => [$r['level'], $r['context']], $logger->records));
     }
 
     /** @param array<string, array<string, mixed>> $config */

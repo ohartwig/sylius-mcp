@@ -74,4 +74,50 @@ final class McpCallerResolverTest extends TestCase
         self::assertNull($caller->portalLink);
         self::assertFalse($caller->viaPortal());
     }
+
+    /** stdio: no HTTP request, and under the CLI the operator's shell is the caller. */
+    public function testTheConsoleIsTheOperatorByDefaultUnderTheCli(): void
+    {
+        $caller = (new McpCallerResolver())->resolve();
+
+        self::assertTrue($caller->console);
+        self::assertSame('console', $caller->user);
+    }
+
+    /** Scopes become a list of strings: anything else the authenticator left is dropped. */
+    public function testScopesAreAListOfStrings(): void
+    {
+        $token = new UsernamePasswordToken(new InMemoryUser('admin@example.com', null, []), 'mcp', []);
+        $token->setAttribute(McpTokenAttributes::SCOPES, ['a' => 'mcp:read', 'b' => 7, 'c' => 'mcp:write']);
+
+        self::assertSame(['mcp:read', 'mcp:write'], self::resolveWith($token)->scopes);
+    }
+
+    /** A portal link arrives as an int or a non-empty string; both name the link. */
+    public function testAStringPortalLinkIsKept(): void
+    {
+        $token = new UsernamePasswordToken(new InMemoryUser('admin@example.com', null, []), 'mcp', []);
+        $token->setAttribute(McpTokenAttributes::PORTAL_LINK, 'link-9');
+
+        $caller = self::resolveWith($token);
+        self::assertSame('link-9', $caller->portalLink);
+        self::assertTrue($caller->viaPortal());
+    }
+
+    /** Only a real array is an actor; an object that merely answers like one is not. */
+    public function testAnActorThatIsNoArrayIsDropped(): void
+    {
+        $token = new UsernamePasswordToken(new InMemoryUser('admin@example.com', null, []), 'mcp', []);
+        $token->setAttribute(McpTokenAttributes::ACT, new \ArrayObject(['sub' => 'portal-gateway']));
+
+        self::assertNull(self::resolveWith($token)->act);
+    }
+
+    private static function resolveWith(UsernamePasswordToken $token): \Koh\SyliusMcp\Security\McpCaller
+    {
+        $storage = new TokenStorage();
+        $storage->setToken($token);
+
+        return (new McpCallerResolver($storage, null, consoleIsOperator: false))->resolve();
+    }
 }
