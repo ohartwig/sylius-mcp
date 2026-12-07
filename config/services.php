@@ -28,6 +28,13 @@ use Koh\SyliusMcp\Security\McpCallerResolver;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
 use Koh\SyliusMcp\Tool\ContentAwareProductSearchTool;
 use Koh\SyliusMcp\Tool\FetchProductTool;
+use Koh\SyliusMcp\Upload\CleanupCommand;
+use Koh\SyliusMcp\Upload\Page\UploadPageController;
+use Koh\SyliusMcp\Upload\Page\UploadPageRenderer;
+use Koh\SyliusMcp\Upload\Target\CmsMediaWriter;
+use Koh\SyliusMcp\Upload\UploadRuntime;
+use Koh\SyliusMcp\Upload\UploadSettings;
+use Koh\SyliusMcp\Upload\UploadToolAvailability;
 use Koh\SyliusMcp\Write\ConfirmationTokens;
 use Koh\SyliusMcp\Write\DraftPolicy;
 use Koh\SyliusMcp\Write\Preview\CheckoutPreview;
@@ -124,6 +131,7 @@ return static function (ContainerConfigurator $container): void {
             service(ToolCallAuditor::class),
             service(WriteGate::class),
             service('logger')->nullOnInvalid(),
+            tagged_iterator('koh_sylius_mcp.tool_availability'),
         ])
         ->tag('mcp.request_handler')
         ->tag('monolog.logger', ['channel' => 'mcp']);
@@ -177,6 +185,7 @@ return static function (ContainerConfigurator $container): void {
             service(ToolPolicyProvider::class),
             service(ToolAccessDecider::class),
             service(McpCallerResolver::class),
+            tagged_iterator('koh_sylius_mcp.tool_availability'),
         ])
         ->tag('mcp.request_handler');
 
@@ -258,4 +267,46 @@ return static function (ContainerConfigurator $container): void {
         ->args([param('koh_sylius_mcp.transport_path')])
         ->tag('koh_agent.endpoint')
         ->tag('koh_agent.api_catalog_entry');
+
+    // File uploads (koh/mcp-upload, Path B). The runtime, the page and the
+    // cleanup command exist in every application and stay inert until
+    // `uploads` is enabled and configured: the page answers 404, the command
+    // does nothing, so one route import and one cron entry fit every shop.
+    // The tools themselves are registered in services_uploads.php, only when
+    // `uploads.enabled` is set.
+    $services->set(UploadSettings::class)
+        ->factory([UploadSettings::class, 'fromConfig'])
+        ->args([param('koh_sylius_mcp.uploads')]);
+
+    $services->set(UploadRuntime::class)
+        ->args([
+            service(UploadSettings::class),
+            // The DBAL connection named by uploads.dbal_connection; set by
+            // KohSyliusMcpBundle::loadExtension().
+            null,
+            service('clock')->nullOnInvalid(),
+            service('logger')->nullOnInvalid(),
+            service('security.token_storage')->nullOnInvalid(),
+            service(CmsMediaWriter::class)->nullOnInvalid(),
+        ])
+        ->tag('monolog.logger', ['channel' => 'mcp']);
+
+    $services->set(UploadToolAvailability::class)
+        ->args([service(UploadRuntime::class)])
+        ->tag('koh_sylius_mcp.tool_availability');
+
+    $services->set(UploadPageRenderer::class);
+
+    $services->set(UploadPageController::class)
+        ->args([
+            service(UploadRuntime::class),
+            service(UploadPageRenderer::class),
+            service('security.token_storage')->nullOnInvalid(),
+        ])
+        ->public()
+        ->tag('controller.service_arguments');
+
+    $services->set(CleanupCommand::class)
+        ->args([service(UploadRuntime::class)])
+        ->tag('console.command', ['command' => CleanupCommand::NAME]);
 };

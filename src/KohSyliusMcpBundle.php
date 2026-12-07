@@ -13,9 +13,12 @@ use Koh\SyliusMcp\DependencyInjection\McpServerIds;
 use Koh\SyliusMcp\Mcp\ServerInstructions;
 use Koh\SyliusMcp\Policy\ToolClass;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
+use Koh\SyliusMcp\Upload\UploadRuntime;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
@@ -69,7 +72,7 @@ final class KohSyliusMcpBundle extends AbstractBundle
                             ->info('Seconds a confirm token stays valid.')
                         ->end()
                         ->arrayNode('drafts')
-                            ->info('Draft rules per tool, merged over the built-in ones (create_product, import_product, update_product, create_article, update_article). A key left out keeps the built-in value; ~ (null) for disable_created_product or refuse_live_product removes that built-in rule for the tool.')
+                            ->info('Draft rules per tool, merged over the built-in ones (create_product, import_product, update_product, create_article, update_article, add_product_image_by_ref). A key left out keeps the built-in value; ~ (null) for disable_created_product or refuse_live_product removes that built-in rule for the tool.')
                             ->useAttributeAsKey('tool')
                             ->arrayPrototype()
                                 ->children()
@@ -79,6 +82,35 @@ final class KohSyliusMcpBundle extends AbstractBundle
                                     ->scalarNode('refuse_live_product')->info('Argument naming a product code; the call is refused while that product is enabled.')->end()
                                 ->end()
                             ->end()
+                            ->defaultValue([])
+                        ->end()
+                    ->end()
+                ->end()
+                ->arrayNode('uploads')
+                    ->info('File uploads via MCP (koh/mcp-upload, Path B): request_upload, get_upload_status, add_product_image_by_ref, upload_cms_media_by_ref and the browser upload page under /admin/mcp/upload/{ticket}. Off unless enabled AND tenant, staging_bucket and admin_origin are set — environment variables may leave them empty to keep it off.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('enabled')->defaultFalse()->info('Registers the upload tools. They are offered only once tenant, staging_bucket and admin_origin are set.')->end()
+                        ->scalarNode('tenant')->defaultValue('')->info('Tenant slug the uploads are bound to (lowercase, e.g. "example-shop"); part of every staging key.')->end()
+                        ->scalarNode('staging_bucket')->defaultValue('')->info('Staging bucket of this tenant, e.g. koh-web-<tenant>-mcp-staging. Never the media bucket.')->end()
+                        ->scalarNode('region')->defaultValue('eu-north-1')->end()
+                        ->scalarNode('endpoint')->defaultValue('')->info('S3-compatible endpoint for local development; empty for AWS.')->end()
+                        ->scalarNode('path_style')->defaultValue(false)->info('Path-style bucket addressing (local S3 emulators).')->end()
+                        ->scalarNode('admin_origin')->defaultValue('')->info('https://host of the admin, where the browser upload page runs and from which the staging bucket accepts browser PUTs (CORS).')->end()
+                        ->scalarNode('dbal_connection')->defaultValue('doctrine.dbal.default_connection')->info('Service id of the DBAL connection holding mcp_upload_intent and mcp_upload_audit.')->end()
+                        ->arrayNode('clamd')
+                            ->addDefaultsIfNotSet()
+                            ->children()
+                                ->scalarNode('host')->defaultValue('clamd.clamav.svc.cluster.local')->end()
+                                ->scalarNode('port')->defaultValue(3310)->end()
+                                ->scalarNode('connect_timeout')->defaultValue(5.0)->end()
+                                ->scalarNode('read_timeout')->defaultValue(30.0)->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('limits')
+                            ->info('koh/mcp-upload UploadConfig overrides in bytes / seconds (max_file_size, tenant_staging_quota, user_staging_quota, rate_limit_max_intents, rate_limit_window, intent_ttl, upload_url_ttl, browser_ticket_ttl, intent_retention). Left out: the platform defaults (25 MiB, 1 GiB per tenant, 200 MiB per user, 30 per 10 minutes).')
+                            ->useAttributeAsKey('name')
+                            ->scalarPrototype()->end()
                             ->defaultValue([])
                         ->end()
                     ->end()
@@ -206,10 +238,19 @@ final class KohSyliusMcpBundle extends AbstractBundle
         $builder->setParameter('koh_sylius_mcp.writes.confirmation_ttl', (int) ($config['writes']['confirmation_ttl'] ?? 300));
         $builder->setParameter('koh_sylius_mcp.writes.drafts', $config['writes']['drafts'] ?? []);
         $builder->setParameter('koh_sylius_mcp.audit.argument_max_length', (int) ($config['audit']['argument_max_length'] ?? 200));
+        $uploads = \is_array($config['uploads'] ?? null) ? $config['uploads'] : [];
+        $uploadsEnabled = true === ($uploads['enabled'] ?? false);
+        $uploadsConnection = \is_string($uploads['dbal_connection'] ?? null) ? $uploads['dbal_connection'] : 'doctrine.dbal.default_connection';
+        $builder->setParameter('koh_sylius_mcp.uploads', $uploads);
         $builder->setParameter(AuditChannelHandlerPass::REQUIRE_PARAMETER, (bool) ($config['audit']['require_handler'] ?? false));
         // Until AuditChannelHandlerPass has looked at the monolog handlers.
         $builder->setParameter(AuditChannelHandlerPass::UNROUTED_PARAMETER, false);
 
         $container->import(\dirname(__DIR__).'/config/services.php');
+
+        $builder->getDefinition(UploadRuntime::class)->replaceArgument(1, new Reference($uploadsConnection, ContainerInterface::NULL_ON_INVALID_REFERENCE));
+        if ($uploadsEnabled) {
+            $container->import(\dirname(__DIR__).'/config/services_uploads.php');
+        }
     }
 }

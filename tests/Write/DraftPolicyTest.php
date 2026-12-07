@@ -48,6 +48,22 @@ final class DraftPolicyTest extends TestCase
         self::assertNull($policy->before('update_product', ['code' => 'NEW', 'description' => 'x'])->refusal);
     }
 
+    /**
+     * An image on a live product follows the live-edit rule of update_product
+     * (owner decision 2026-12-07): refused by default, allowed where the
+     * installation lets agents edit live products, still configurable alone.
+     */
+    public function testProductImagesFollowTheLiveEditRule(): void
+    {
+        $products = $this->repository(['MUG' => $this->product('MUG', true)]);
+        $call = ['product' => 'MUG', 'file_ref' => 'mcp-upload:v1:x'];
+
+        self::assertStringContainsString('is live', (string) (new DraftPolicy(false, [], $products))->before('add_product_image_by_ref', $call)->refusal);
+        self::assertNull((new DraftPolicy(false, ['update_product' => ['refuse_live_product' => null]], $products))->before('add_product_image_by_ref', $call)->refusal);
+        self::assertNull((new DraftPolicy(true, [], $products))->before('add_product_image_by_ref', $call)->refusal);
+        self::assertNotNull((new DraftPolicy(false, ['update_product' => ['refuse_live_product' => null], 'add_product_image_by_ref' => ['refuse_live_product' => 'product']], $products))->before('add_product_image_by_ref', $call)->refusal);
+    }
+
     /** `writes.live: true` is the operator's opt-in to edits of live products. */
     public function testF03LiveWritesAllowEditsToLiveProducts(): void
     {

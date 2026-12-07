@@ -51,6 +51,8 @@ use Sylius\Resource\Model\ToggleableInterface;
  */
 final class DraftPolicy
 {
+    private const PRODUCT_IMAGE_TOOL = 'add_product_image_by_ref';
+
     /** @var array<string, array{force?: array<string, mixed>, refuse?: array<string, mixed>, disable_created_product?: string, refuse_live_product?: string}> */
     public const BUILT_IN = [
         'create_product' => ['disable_created_product' => 'code'],
@@ -58,6 +60,11 @@ final class DraftPolicy
         'create_article' => ['force' => ['publish' => false]],
         'update_article' => ['refuse' => ['enabled' => true]],
         'update_product' => ['refuse_live_product' => 'code'],
+        // An image added to an enabled product shows in the storefront at once.
+        // It follows update_product's live-edit rule: an installation that lets
+        // agents edit live products lets them add images to them too (owner
+        // decision 2026-12-07), unless this tool is configured on its own.
+        'add_product_image_by_ref' => ['refuse_live_product' => 'product'],
     ];
 
     /** @var array<string, array{force?: array<string, mixed>, refuse?: array<string, mixed>, disable_created_product?: string, refuse_live_product?: string}> */
@@ -74,6 +81,13 @@ final class DraftPolicy
         private readonly ?ObjectManager $manager = null,
     ) {
         $merged = self::BUILT_IN;
+        // add_product_image_by_ref inherits a lifted live-edit rule of
+        // update_product, unless the application configures it itself.
+        $updateRule = $rules['update_product'] ?? [];
+        if (\array_key_exists('refuse_live_product', $updateRule) && null === $updateRule['refuse_live_product']
+            && !\array_key_exists('refuse_live_product', $rules[self::PRODUCT_IMAGE_TOOL] ?? [])) {
+            $rules[self::PRODUCT_IMAGE_TOOL] = [...($rules[self::PRODUCT_IMAGE_TOOL] ?? []), 'refuse_live_product' => null];
+        }
         foreach ($rules as $tool => $rule) {
             $base = $merged[$tool] ?? [];
             foreach (['force', 'refuse'] as $key) {

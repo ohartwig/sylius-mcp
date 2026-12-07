@@ -20,7 +20,10 @@ use Mcp\Server\Session\Session;
 use Koh\SyliusMcp\Tests\Support\McpHarness;
 use Koh\SyliusMcp\Tests\Support\McpSecurityFixtures;
 use Mcp\Capability\RegistryInterface;
+use Doctrine\Persistence\ObjectManager;
 use Doctrine\Persistence\ObjectRepository;
+use Sylius\Component\Core\Uploader\ImageUploaderInterface;
+use Sylius\Resource\Factory\FactoryInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Sylius\Component\Channel\Context\ChannelContextInterface;
@@ -63,6 +66,38 @@ final class ContainerWiringTest extends TestCase
 
         $handler = $registry->getTool('fetch_product')->handler;
         self::assertSame('Koh\\SyliusMcp\\Tool\\FetchProductTool', \is_array($handler) ? $handler[0] : $handler);
+    }
+
+    public function testUploadToolsAreRegisteredOnlyWhenEnabled(): void
+    {
+        $upload = ['request_upload', 'get_upload_status', 'add_product_image_by_ref', 'upload_cms_media_by_ref'];
+
+        $container = $this->container();
+        $container->get(McpServerIds::SERVER);
+        /** @var RegistryInterface $registry */
+        $registry = $container->get(McpServerIds::REGISTRY);
+        self::assertSame([], array_values(array_intersect($upload, array_keys($registry->getTools()->references))));
+
+        $container = $this->container(config: ['uploads' => ['enabled' => true, 'tenant' => '', 'staging_bucket' => '']]);
+        $container->get(McpServerIds::SERVER);
+        /** @var RegistryInterface $registry */
+        $registry = $container->get(McpServerIds::REGISTRY);
+        self::assertSame($upload, array_values(array_intersect($upload, array_keys($registry->getTools()->references))));
+
+        $schema = $registry->getTool('request_upload')->tool->inputSchema;
+        self::assertSame(['name', 'size', 'mimeType', 'purpose'], $schema['required'] ?? null);
+        self::assertSame(['name', 'size', 'mimeType', 'purpose', 'sha256', 'dryRun'], array_keys((array) $schema['properties']));
+        self::assertSame('dryRun', $registry->getTool('request_upload')->tool->meta['koh/previewMode'] ?? null);
+        $image = $registry->getTool('add_product_image_by_ref')->tool;
+        self::assertSame('confirm', $image->meta['koh/previewMode'] ?? null, 'the by-ref tools preview before they consume');
+        self::assertSame(['product', 'file_ref'], $image->inputSchema['required'] ?? null);
+        self::assertSame(['file_ref', 'name', 'type'], $registry->getTool('upload_cms_media_by_ref')->tool->inputSchema['required'] ?? null);
+
+        // Without tenant and bucket (and here without a database) the tools
+        // are registered but not offered.
+        /** @var FilteredListToolsHandler $list */
+        $list = $container->get(FilteredListToolsHandler::class);
+        self::assertSame([], array_values(array_intersect($upload, self::listToolNames($list))));
     }
 
     public function testTheServerServesOurResourcesAndPrompts(): void
@@ -157,8 +192,11 @@ final class ContainerWiringTest extends TestCase
         return array_column($routes, 'path');
     }
 
-    /** @param list<string> $scopes */
-    private function container(array $scopes = ['mcp'], ?string $transportPath = null): ContainerBuilder
+    /**
+     * @param list<string>         $scopes
+     * @param array<string, mixed> $config more koh_sylius_mcp configuration
+     */
+    private function container(array $scopes = ['mcp'], ?string $transportPath = null, array $config = []): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.debug', false);
@@ -190,6 +228,9 @@ final class ContainerWiringTest extends TestCase
         $container->loadFromExtension('koh_sylius_mcp', ['tools' => ['complete_checkout' => ['enabled' => false]]]);
         if (null !== $transportPath) {
             $container->loadFromExtension('koh_sylius_mcp', ['transport_path' => $transportPath]);
+        }
+        if ([] !== $config) {
+            $container->loadFromExtension('koh_sylius_mcp', $config);
         }
         (new SyliusMcpServerExtension())->load([], $container);
 
@@ -232,6 +273,9 @@ final class ContainerWiringTest extends TestCase
             'security.token_storage' => $storage,
             'security.authorization_checker' => self::checker(['ROLE_ADMINISTRATION_ACCESS']),
             'sylius.repository.product' => $this->createStub(ProductRepositoryInterface::class),
+            'sylius.factory.product_image' => $this->createStub(FactoryInterface::class),
+            'sylius.uploader.image' => $this->createStub(ImageUploaderInterface::class),
+            'sylius.manager.product' => $this->createStub(ObjectManager::class),
             'sylius.repository.channel' => $this->createStub(ObjectRepository::class),
             'sylius.repository.taxon' => $this->createStub(ObjectRepository::class),
             'sylius.repository.order' => $this->createStub(ObjectRepository::class),
