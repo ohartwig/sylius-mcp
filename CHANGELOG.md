@@ -1,3 +1,9 @@
+## [4.4.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.3.0...v4.4.0) (2026-12-07)
+
+### :sparkles: Features
+
+* **uploads:** sign upload URLs with the tenant's signer role ([20af9b8](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/20af9b8d9031321715e6a0a98f0774e90c1db8ed))
+
 ## [4.3.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.2.0...v4.3.0) (2026-12-07)
 
 ### :sparkles: Features
