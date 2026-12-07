@@ -462,9 +462,11 @@ this bundle wires its Path B (ticket fallback, works in every MCP client).
 `purpose` is the name of the target tool. Every file is at most 25 MiB. The
 by-ref tools follow the write gate: their first call is a preview that reads
 the upload's state and consumes nothing; the confirmed call finalizes. A
-product image on an enabled product is refused by the built-in draft rule
-(`writes.drafts.add_product_image_by_ref.refuse_live_product`), like
-`update_product`. `request_upload` refuses a purpose whose tool the caller may
+product image on an enabled product follows the live-edit rule of
+`update_product`: refused by default, allowed where
+`writes.drafts.update_product.refuse_live_product: ~` (or `writes.live`) lets
+agents edit live products; `writes.drafts.add_product_image_by_ref` overrides
+it for this tool alone. `request_upload` refuses a purpose whose tool the caller may
 not run. The upload is bound to the admin user id and the tenant; another
 administrator's or tenant's `file_ref` reads like an unknown one.
 
