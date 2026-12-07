@@ -1,3 +1,10 @@
+## [4.3.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.2.0...v4.3.0) (2026-12-07)
+
+### :sparkles: Features
+
+* **uploads:** product images follow the live-edit rule of update_product ([47db1a8](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/47db1a85278406497779dae094ad2de1d4511eb4))
+* **uploads:** file uploads via koh/mcp-upload (Path B) ([781e2d0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/781e2d0fd11b882bb1945d2ebbfca8276869107b))
+
 ## [4.2.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.1.6...v4.2.0) (2026-12-06)
 
 ### :sparkles: Features
