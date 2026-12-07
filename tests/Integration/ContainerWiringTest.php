@@ -10,6 +10,7 @@ namespace Koh\SyliusMcp\Tests\Integration;
 use Koh\SyliusAgentContracts\Context\AgentContextFactoryInterface;
 use Koh\SyliusAgentContracts\Http\AgentJsonResponder;
 use Koh\SyliusMcp\DependencyInjection\McpServerIds;
+use Koh\SyliusMcp\Upload\UploadSettings;
 use Koh\SyliusMcp\KohSyliusMcpBundle;
 use Koh\SyliusMcp\Mcp\FilteredListToolsHandler;
 use Koh\SyliusMcp\Mcp\GuardedCallToolHandler;
@@ -98,6 +99,35 @@ final class ContainerWiringTest extends TestCase
         /** @var FilteredListToolsHandler $list */
         $list = $container->get(FilteredListToolsHandler::class);
         self::assertSame([], array_values(array_intersect($upload, self::listToolNames($list))));
+    }
+
+    /**
+     * The signer role comes from MCP_UPLOAD_SIGNER_ROLE_ARN unless the
+     * application sets it. Resolved the way the dumped container does at
+     * runtime; this builder keeps env placeholders.
+     */
+    public function testTheSignerRoleDefaultsToTheEnvironment(): void
+    {
+        $arn = 'arn:aws:iam::123456789012:role/koh-web-example-shop-mcp-signer';
+        $previous = getenv('MCP_UPLOAD_SIGNER_ROLE_ARN');
+        $settings = function (array $uploads): UploadSettings {
+            $container = $this->container(config: ['uploads' => ['enabled' => true] + $uploads]);
+            $resolved = $container->resolveEnvPlaceholders($container->getParameter('koh_sylius_mcp.uploads'), true);
+            self::assertIsArray($resolved);
+
+            return UploadSettings::fromConfig($resolved);
+        };
+        try {
+            putenv('MCP_UPLOAD_SIGNER_ROLE_ARN');
+            unset($_ENV['MCP_UPLOAD_SIGNER_ROLE_ARN'], $_SERVER['MCP_UPLOAD_SIGNER_ROLE_ARN']);
+            self::assertSame('', $settings([])->signerRoleArn);
+
+            putenv('MCP_UPLOAD_SIGNER_ROLE_ARN='.$arn);
+            self::assertSame($arn, $settings([])->signerRoleArn);
+            self::assertSame('arn:aws:iam::123456789012:role/other', $settings(['signer_role_arn' => 'arn:aws:iam::123456789012:role/other'])->signerRoleArn);
+        } finally {
+            putenv(false === $previous ? 'MCP_UPLOAD_SIGNER_ROLE_ARN' : 'MCP_UPLOAD_SIGNER_ROLE_ARN='.$previous);
+        }
     }
 
     public function testTheServerServesOurResourcesAndPrompts(): void

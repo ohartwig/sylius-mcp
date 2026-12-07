@@ -96,6 +96,7 @@ final class KohSyliusMcpBundle extends AbstractBundle
                         ->scalarNode('region')->defaultValue('eu-north-1')->end()
                         ->scalarNode('endpoint')->defaultValue('')->info('S3-compatible endpoint for local development; empty for AWS.')->end()
                         ->scalarNode('path_style')->defaultValue(false)->info('Path-style bucket addressing (local S3 emulators).')->end()
+                        ->scalarNode('signer_role_arn')->defaultValue('%env(default::MCP_UPLOAD_SIGNER_ROLE_ARN)%')->info('IAM role the presigned upload URLs are signed with (e.g. arn:aws:iam::<account>:role/koh-web-<tenant>-mcp-signer): PutObject under staging/ only, entered with the pod\'s web identity token. Required against AWS — without it uploads stay off; optional with a local endpoint. Defaults to MCP_UPLOAD_SIGNER_ROLE_ARN.')->end()
                         ->scalarNode('admin_origin')->defaultValue('')->info('https://host of the admin, where the browser upload page runs and from which the staging bucket accepts browser PUTs (CORS).')->end()
                         ->scalarNode('dbal_connection')->defaultValue('doctrine.dbal.default_connection')->info('Service id of the DBAL connection holding mcp_upload_intent and mcp_upload_audit.')->end()
                         ->arrayNode('clamd')

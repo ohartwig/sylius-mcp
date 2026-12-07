@@ -70,6 +70,69 @@ final class UploadSettingsTest extends TestCase
         self::assertStringContainsString('stay off', $logger->records[0]['message']);
     }
 
+    /**
+     * Against AWS an upload URL is signed only with the signer role
+     * (PutObject under staging/ and nothing else). Without one the feature
+     * stays off rather than sign with the application's own role.
+     */
+    public function testWithoutASignerRoleUploadsStayOffAgainstAws(): void
+    {
+        $logger = new MemoryLogger();
+        $runtime = new UploadRuntime(
+            new UploadSettings(enabled: true, tenant: 'example-shop', stagingBucket: 'koh-web-example-shop-mcp-staging', adminOrigin: 'https://admin.example.com'),
+            DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]),
+            logger: $logger,
+        );
+
+        self::assertFalse($runtime->isEnabled());
+        self::assertCount(1, $logger->records);
+        self::assertStringContainsString('MCP_UPLOAD_SIGNER_ROLE_ARN', $logger->records[0]['message'].json_encode($logger->records[0]['context'] ?? []));
+    }
+
+    public function testAnInvalidSignerRoleKeepsUploadsOff(): void
+    {
+        $runtime = new UploadRuntime(
+            new UploadSettings(enabled: true, tenant: 'example-shop', stagingBucket: 'koh-web-example-shop-mcp-staging', adminOrigin: 'https://admin.example.com', signerRoleArn: 'koh-web-example-shop-mcp-signer'),
+            DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]),
+        );
+
+        self::assertFalse($runtime->isEnabled());
+    }
+
+    public function testWithASignerRoleAndTheIrsaTokenUploadsAreOn(): void
+    {
+        $token = (string) tempnam(sys_get_temp_dir(), 'irsa-token-');
+        $previous = getenv('AWS_WEB_IDENTITY_TOKEN_FILE');
+        putenv('AWS_WEB_IDENTITY_TOKEN_FILE='.$token);
+        try {
+            $runtime = new UploadRuntime(
+                new UploadSettings(enabled: true, tenant: 'example-shop', stagingBucket: 'koh-web-example-shop-mcp-staging', adminOrigin: 'https://admin.example.com', signerRoleArn: 'arn:aws:iam::123456789012:role/koh-web-example-shop-mcp-signer'),
+                DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]),
+            );
+
+            self::assertTrue($runtime->isEnabled());
+        } finally {
+            putenv(false === $previous ? 'AWS_WEB_IDENTITY_TOKEN_FILE' : 'AWS_WEB_IDENTITY_TOKEN_FILE='.$previous);
+            @unlink($token);
+        }
+    }
+
+    public function testALocalEndpointMaySignWithoutASignerRole(): void
+    {
+        $runtime = new UploadRuntime(
+            new UploadSettings(enabled: true, tenant: 'example-shop', stagingBucket: 'koh-web-example-shop-mcp-staging', endpoint: 'http://minio:9000', pathStyle: true, adminOrigin: 'https://admin.example.com'),
+            DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]),
+        );
+
+        self::assertTrue($runtime->isEnabled());
+    }
+
+    public function testTheSignerRoleIsReadFromTheConfiguration(): void
+    {
+        self::assertSame('arn:aws:iam::123456789012:role/r', UploadSettings::fromConfig(['signer_role_arn' => ' arn:aws:iam::123456789012:role/r '])->signerRoleArn);
+        self::assertSame('', UploadSettings::fromConfig(['signer_role_arn' => null])->signerRoleArn, 'an unset MCP_UPLOAD_SIGNER_ROLE_ARN');
+    }
+
     public function testAnHttpAdminOriginIsRefused(): void
     {
         $runtime = new UploadRuntime(

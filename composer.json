@@ -23,7 +23,7 @@
         "async-aws/s3": "^3.5",
         "doctrine/dbal": "^3.8 || ^4.0",
         "doctrine/persistence": "^3.0 || ^4.0",
-        "koh/mcp-upload": "^1.0",
+        "koh/mcp-upload": "^1.1",
         "koh/sylius-agent-contracts": "^1.1",
         "mcp/sdk": "^0.9",
         "psr/cache": "^2.0 || ^3.0",

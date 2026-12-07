@@ -32,6 +32,11 @@ final readonly class UploadSettings
         public float $clamdReadTimeout = 30.0,
         /** @var array<string, int> UploadConfig keys (snake_case) the application overrides */
         public array $limits = [],
+        // The role presigned upload URLs are signed with (koh/mcp-upload
+        // WebIdentitySignerCredentialsProvider): PutObject under staging/
+        // and nothing else. Required against AWS; optional with a local
+        // endpoint, where static keys sign.
+        public string $signerRoleArn = '',
     ) {
     }
 
@@ -63,6 +68,7 @@ final readonly class UploadSettings
             clamdConnectTimeout: \is_numeric($clamd['connect_timeout'] ?? null) ? (float) $clamd['connect_timeout'] : 5.0,
             clamdReadTimeout: \is_numeric($clamd['read_timeout'] ?? null) ? (float) $clamd['read_timeout'] : 30.0,
             limits: $limits,
+            signerRoleArn: $string('signer_role_arn'),
         );
     }
 
