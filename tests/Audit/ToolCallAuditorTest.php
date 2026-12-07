@@ -112,4 +112,71 @@ final class ToolCallAuditorTest extends TestCase
         self::assertSame(str_repeat('a', 20).'… [5000 chars]', $context['arguments']['description']);
         self::assertSame(hash('sha256', (string) json_encode(['description' => $description])), $context['arguments_sha256']);
     }
+
+    /** 200 characters is the default cut, counted in characters, not bytes. */
+    public function testTheDefaultCutIsTwoHundredCharacters(): void
+    {
+        $auditor = new ToolCallAuditor();
+
+        self::assertSame(['t' => str_repeat('ü', 200)], $auditor->redact(['t' => str_repeat('ü', 200)]));
+        self::assertSame(['t' => str_repeat('a', 200).'… [201 chars]'], $auditor->redact(['t' => str_repeat('a', 201)]));
+    }
+
+    public function testMultibyteTextIsCutByCharacters(): void
+    {
+        self::assertSame(['t' => 'äöüßé… [7 chars]'], (new ToolCallAuditor(maxLength: 5))->redact(['t' => 'äöüßéàè']));
+    }
+
+    /** Four levels below the arguments are kept; the fifth is summarised. */
+    public function testDeepNestingIsCutBelowTheFourthLevel(): void
+    {
+        $redacted = (new ToolCallAuditor())->redact(['a' => ['b' => ['c' => ['d' => ['e' => ['f' => 1]], 'x' => 2]]]]);
+
+        self::assertSame(['a' => ['b' => ['c' => ['d' => ['e' => ['…' => 'nested too deep']], 'x' => 2]]]], $redacted);
+    }
+
+    /** Scalars and null go in as they are; an object only by its type. */
+    public function testObjectsAreRecordedByTypeOnly(): void
+    {
+        self::assertSame(
+            ['n' => null, 'b' => false, 'i' => 3, 'o' => 'stdClass'],
+            (new ToolCallAuditor())->redact(['n' => null, 'b' => false, 'i' => 3, 'o' => new \stdClass()]),
+        );
+    }
+
+    /** Scopes, the hash over the unescaped call, duration in whole milliseconds, and the extra facts. */
+    public function testScopesHashDurationAndExtraFactsAreRecorded(): void
+    {
+        $logger = new MemoryLogger();
+        $auditor = new ToolCallAuditor($logger);
+        $caller = new McpCaller('admin@example.com', ['mcp:read'], 42);
+
+        $auditor->record('fetch_product', null, $caller, ['name' => 'Bücher'], 'ok', microtime(true) - 1000.0007, ['confirmed' => true]);
+        $auditor->record('fetch_product', null, $caller, [], 'ok', microtime(true) - 1000.0002);
+
+        $first = $logger->records[0]['context'];
+        self::assertSame(['mcp:read'], $first['scopes']);
+        self::assertNull($first['class']);
+        self::assertSame(hash('sha256', '{"name":"Bücher"}'), $first['arguments_sha256']);
+        self::assertSame(1_000_001, $first['duration_ms']);
+        self::assertTrue($first['confirmed']);
+        self::assertSame(1_000_000, $logger->records[1]['context']['duration_ms']);
+    }
+
+    /** Without a routed channel the auditor warns once; routed, never. */
+    public function testAnUnroutedChannelIsWarnedAboutOnce(): void
+    {
+        $warnings = [];
+        $warn = static function (string $message) use (&$warnings): void {
+            $warnings[] = $message;
+        };
+
+        (new ToolCallAuditor(warn: $warn))->record('fetch_product', null, McpCaller::anonymous(), [], 'ok', microtime(true));
+        self::assertSame([], $warnings);
+
+        $unrouted = new ToolCallAuditor(unrouted: true, warn: $warn);
+        $unrouted->record('fetch_product', null, McpCaller::anonymous(), [], 'ok', microtime(true));
+        $unrouted->record('fetch_product', null, McpCaller::anonymous(), [], 'ok', microtime(true));
+        self::assertCount(1, $warnings);
+    }
 }

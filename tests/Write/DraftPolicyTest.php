@@ -166,6 +166,63 @@ final class DraftPolicyTest extends TestCase
         self::assertFalse($policy->before('create_article', ['category' => 'News', 'publish' => true])->arguments['publish'], 'the built-in force stays');
     }
 
+    /**
+     * Lifting update_product's live-edit rule lifts it for images too, and
+     * keeps whatever else the image tool is configured with.
+     */
+    public function testTheInheritedLiveEditRuleKeepsTheImageToolsOtherRules(): void
+    {
+        $products = $this->repository(['MUG' => $this->product('MUG', true)]);
+        $policy = new DraftPolicy(false, [
+            'update_product' => ['refuse_live_product' => null],
+            'add_product_image_by_ref' => ['force' => ['position' => 'last']],
+        ], $products);
+
+        $outcome = $policy->before('add_product_image_by_ref', ['product' => 'MUG', 'file_ref' => 'mcp-upload:v1:x', 'position' => 'first']);
+
+        self::assertNull($outcome->refusal);
+        self::assertSame('last', $outcome->arguments['position']);
+        self::assertSame(['position set to "last" (draft mode).'], $outcome->notes);
+    }
+
+    /** A configured argument name replaces the built-in one; an empty one keeps it. */
+    public function testAConfiguredLiveProductArgumentReplacesTheBuiltInOne(): void
+    {
+        $products = $this->repository(['MUG' => $this->product('MUG', true)]);
+
+        $bySku = new DraftPolicy(false, ['update_product' => ['refuse_live_product' => 'sku']], $products);
+        self::assertNotNull($bySku->before('update_product', ['sku' => 'MUG'])->refusal);
+        self::assertNull($bySku->before('update_product', ['code' => 'MUG'])->refusal);
+
+        $empty = new DraftPolicy(false, ['update_product' => ['refuse_live_product' => '']], $products);
+        self::assertNotNull($empty->before('update_product', ['code' => 'MUG'])->refusal);
+    }
+
+    /** A forced argument the agent did not send is still worth a note. */
+    public function testAForcedArgumentThatWasMissingIsNoted(): void
+    {
+        $outcome = (new DraftPolicy())->before('create_article', ['title' => 'T']);
+
+        self::assertFalse($outcome->arguments['publish']);
+        self::assertSame(['publish set to false (draft mode).'], $outcome->notes);
+        self::assertSame([], (new DraftPolicy())->before('create_article', ['title' => 'T', 'publish' => false])->notes);
+    }
+
+    /** Without a repository there is no product to look up, and nothing is refused. */
+    public function testWithoutARepositoryNoProductIsLookedUp(): void
+    {
+        self::assertNull((new DraftPolicy())->before('update_product', ['code' => 'MUG'])->refusal);
+    }
+
+    /** An empty code names no product: the repository is not asked. */
+    public function testAnEmptyCodeNamesNoProduct(): void
+    {
+        $repository = $this->createMock(ObjectRepository::class);
+        $repository->expects(self::never())->method('findOneBy');
+
+        self::assertNull((new DraftPolicy(false, [], $repository))->before('update_product', ['code' => ''])->refusal);
+    }
+
     private function product(string $code, bool $enabled): Product
     {
         $product = new Product();
