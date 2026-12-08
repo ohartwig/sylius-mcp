@@ -39,7 +39,7 @@ final class KohSyliusMcpBundle extends AbstractBundle
     {
         $definition->rootNode()
             ->children()
-                ->scalarNode('version')->defaultValue('1.0.0')->end()
+                ->scalarNode('version')->defaultNull()->info('Version on the server card. null: the MCP server\'s own version (mcp.servers.<name>.version), the one initialize and server/discover report.')->end()
                 ->scalarNode('transport_path')
                     ->defaultValue('/_mcp')
                     ->info('Where the MCP server listens. Also sets mcp.servers.sylius_shop.http.path, the route of the plugin\'s server.')
@@ -228,7 +228,7 @@ final class KohSyliusMcpBundle extends AbstractBundle
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
-        $builder->setParameter('koh_sylius_mcp.version', (string) ($config['version'] ?? '1.0.0'));
+        $builder->setParameter('koh_sylius_mcp.version', isset($config['version']) ? (string) $config['version'] : null);
         $builder->setParameter('koh_sylius_mcp.transport_path', (string) ($config['transport_path'] ?? '/_mcp'));
         $builder->setParameter('koh_sylius_mcp.allowed_origins', array_values($config['allowed_origins'] ?? []));
         $builder->setParameter('koh_sylius_mcp.default_tool_class', (string) ($config['default_tool_class'] ?? ToolClass::HighRisk->value));

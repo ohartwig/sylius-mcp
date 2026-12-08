@@ -21,11 +21,13 @@ final class McpEndpointProviderTest extends TestCase
         self::assertCount(1, $endpoints);
 
         $endpoint = $endpoints[0];
-        self::assertSame('/.well-known/mcp/server-card.json', $endpoint->path);
+        // SEP-2127: the reserved location <streamable-http-url>/server-card.
+        self::assertSame('/_mcp/server-card', $endpoint->path);
+        self::assertSame('application/mcp-server-card+json', $endpoint->contentType);
         self::assertSame('MCP server card', $endpoint->title);
         self::assertSame('describedby', $endpoint->rel);
         self::assertSame('mcp', $endpoint->protocol);
-        self::assertSame('Transport endpoint and tool surface of the MCP server.', $endpoint->description);
+        self::assertSame('Identity, endpoint and protocol versions of the MCP server.', $endpoint->description);
     }
 
     public function testGetApiCatalogEntriesAnchorsAtTheDefaultTransportPath(): void
@@ -38,18 +40,17 @@ final class McpEndpointProviderTest extends TestCase
         self::assertSame('MCP server', $entry->title);
         self::assertCount(1, $entry->serviceDesc);
         self::assertSame(
-            'https://shop.example.com/.well-known/mcp/server-card.json',
+            'https://shop.example.com/_mcp/server-card',
             $entry->serviceDesc[0]->href,
         );
-        self::assertSame('application/json', $entry->serviceDesc[0]->type);
+        self::assertSame('application/mcp-server-card+json', $entry->serviceDesc[0]->type);
     }
 
     /**
-     * The transport path is configurable (the plugin registers its route
-     * elsewhere), so the catalog entry's anchor has to track it -- while the
-     * server-card location itself is fixed regardless.
+     * The transport path is configurable, and the card lives under it
+     * (<streamable-http-url>/server-card), so both follow it.
      */
-    public function testACustomTransportPathMovesTheAnchorButNotTheServerCard(): void
+    public function testACustomTransportPathMovesTheAnchorAndTheServerCard(): void
     {
         $provider = new McpEndpointProvider('/custom-mcp');
 
@@ -57,9 +58,10 @@ final class McpEndpointProviderTest extends TestCase
 
         self::assertSame('https://shop.example.com/custom-mcp', $entry->anchor);
         self::assertSame(
-            'https://shop.example.com/.well-known/mcp/server-card.json',
+            'https://shop.example.com/custom-mcp/server-card',
             $entry->serviceDesc[0]->href,
         );
+        self::assertSame('/custom-mcp/server-card', iterator_to_array($provider->getAgentEndpoints($this->context()))[0]->path);
     }
 
     private function context(string $baseUrl = 'https://shop.example.com'): AgentContext

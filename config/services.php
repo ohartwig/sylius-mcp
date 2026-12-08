@@ -13,6 +13,7 @@ use Koh\SyliusMcp\DependencyInjection\McpReferenceContainerPass;
 use Koh\SyliusMcp\DependencyInjection\McpServerIds;
 use Koh\SyliusMcp\EventSubscriber\InsufficientScopeSubscriber;
 use Koh\SyliusMcp\EventSubscriber\McpOriginSubscriber;
+use Koh\SyliusMcp\EventSubscriber\ServerCardSubscriber;
 use Koh\SyliusMcp\Mcp\FilteredListToolsHandler;
 use Koh\SyliusMcp\Mcp\GuardedCallToolHandler;
 use Koh\SyliusMcp\Mcp\GuardedReadResourceHandler;
@@ -251,14 +252,22 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(McpServerCardController::class)
         ->args([
-            service(McpCatalogue::class),
+            null,
             service(AgentContextFactoryInterface::class),
             service(AgentJsonResponder::class),
+            // null: McpReferenceContainerPass puts in the server's own version.
             param('koh_sylius_mcp.version'),
             param('koh_sylius_mcp.transport_path'),
         ])
         ->public()
         ->tag('controller.service_arguments');
+
+    $services->set(ServerCardSubscriber::class)
+        ->args([
+            service(McpServerCardController::class),
+            param('koh_sylius_mcp.transport_path'),
+        ])
+        ->tag('kernel.event_subscriber');
 
     $services->set(ScopeChallenge::class)
         ->tag('kernel.reset', ['method' => 'reset']);

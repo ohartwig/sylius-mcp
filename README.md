@@ -50,7 +50,8 @@ sylius_mcp_server:
     resource: '@SyliusMcpServerPlugin/config/routes.yaml'
 ```
 
-Import this bundle's route, the MCP server card:
+Import this bundle's route (the former server-card location
+`/.well-known/mcp/server-card.json` and the upload page):
 
 ```yaml
 # config/routes/koh_agent.yaml
@@ -80,7 +81,7 @@ the cache and check:
 ```bash
 bin/console cache:clear
 bin/console mcp:server            # stdio: no token needed, the console operator is allowed
-curl -s https://shop.example.com/.well-known/mcp/server-card.json
+curl -s https://shop.example.com/_mcp/server-card
 ```
 
 Over HTTP, `tools/list` on `POST /_mcp` lists `content_product_search` once a
@@ -151,7 +152,7 @@ standard:
 | `high_risk` | catalogue, published content, real orders | `create_product`, `update_product`, `complete_checkout` |
 
 The class drives the `readOnlyHint` / `destructiveHint` / `idempotentHint`
-annotations in `tools/list` and on the server card. The plugin's tools and the
+annotations in `tools/list`. The plugin's tools and the
 application's tools are classified by name in
 `Koh\SyliusMcp\Policy\ToolPolicyProvider`; a tool that is in neither the table
 nor the configuration counts as `high_risk` and is logged as unclassified.
@@ -309,7 +310,7 @@ seconds (300) and works once (when `cache.app` is available). This is the
 stand-in for MCP elicitation, which mcp/sdk 0.3 did not implement.
 `tools.<name>.confirm` overrides it per tool.
 
-**Preview mode per tool.** tools/list (and the server card) publish under
+**Preview mode per tool.** tools/list publishes under
 `_meta["koh/previewMode"]` how a call is made that changes nothing, as the
 write gate enforces it:
 
@@ -527,9 +528,44 @@ origin, the app role allowed to sign into `staging/` and read/write/delete
 
 ### Server card
 
-`/.well-known/mcp/server-card.json` lists the tools of the MCP registry — the
-same registry `tools/list` answers from — with their annotations. It is public,
-so it shows every tool that is switched on, not what one token may call.
+The MCP Server Card ([SEP-2127](https://modelcontextprotocol.io/seps/2127-mcp-server-cards.md),
+format of [ext-server-card](https://github.com/modelcontextprotocol/ext-server-card))
+is served at `<transport_path>/server-card` — `GET /_mcp/server-card` by
+default, the location MCP reserves for it — as
+`application/mcp-server-card+json`:
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.example.shop/mcp",
+  "version": "0.3.0",
+  "description": "MCP server of Example Shop",
+  "title": "Example Shop",
+  "websiteUrl": "https://shop.example.com",
+  "remotes": [{
+    "type": "streamable-http",
+    "url": "https://shop.example.com/_mcp",
+    "supportedProtocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+  }]
+}
+```
+
+- No tools, resources, prompts or capabilities: the SEP leaves them out
+  because they differ per caller; `tools/list` and `server/discover` say what
+  a token may call.
+- `version` is the MCP server's own version (`mcp.servers.<name>.version`, as
+  `initialize` and `server/discover` report it) unless
+  `koh_sylius_mcp.version` names one; `supportedProtocolVersions` follows the
+  server's `protocol_versions`.
+- Public, `Cache-Control: public, max-age=3600`, ETag/304,
+  `Access-Control-Allow-Origin: *`. The path lies under the bearer-protected
+  `/_mcp`, so the bundle answers exactly this path (GET, HEAD, OPTIONS)
+  before the firewall; no `access_control` change is needed.
+- The AI Catalog (`/.well-known/ai-catalog.json`, koh/sylius-api-catalog) and
+  the RFC 9727 api-catalog link to it through `McpEndpointProvider`.
+- `/.well-known/mcp/server-card.json` (route import) answers with the same
+  card and a `Link: <…/_mcp/server-card>; rel="canonical"` header, for
+  clients that still read the former location.
 
 ---
 

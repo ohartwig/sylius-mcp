@@ -13,9 +13,14 @@ use Koh\SyliusAgentContracts\Model\ApiCatalogEntry;
 use Koh\SyliusAgentContracts\Model\LinkTarget;
 use Koh\SyliusAgentContracts\Provider\AgentEndpointProviderInterface;
 use Koh\SyliusAgentContracts\Provider\ApiCatalogEntryProviderInterface;
+use Koh\SyliusMcp\Controller\McpServerCardController;
 
 /**
- * Announces the server card to llms.txt and the api-catalog.
+ * Announces the server card (SEP-2127) to llms.txt, the RFC 9727 api-catalog
+ * and — through the `mcp` endpoint — the AI Catalog at
+ * /.well-known/ai-catalog.json, at its reserved location
+ * `<transport_path>/server-card` with the media type
+ * `application/mcp-server-card+json`.
  */
 final class McpEndpointProvider implements AgentEndpointProviderInterface, ApiCatalogEntryProviderInterface
 {
@@ -26,11 +31,12 @@ final class McpEndpointProvider implements AgentEndpointProviderInterface, ApiCa
     public function getAgentEndpoints(AgentContext $context): iterable
     {
         yield new AgentEndpoint(
-            path: '/.well-known/mcp/server-card.json',
+            path: $this->cardPath(),
             title: 'MCP server card',
+            contentType: McpServerCardController::MEDIA_TYPE,
             rel: 'describedby',
             protocol: 'mcp',
-            description: 'Transport endpoint and tool surface of the MCP server.',
+            description: 'Identity, endpoint and protocol versions of the MCP server.',
         );
     }
 
@@ -39,10 +45,15 @@ final class McpEndpointProvider implements AgentEndpointProviderInterface, ApiCa
         yield new ApiCatalogEntry(
             anchor: $context->url($this->transportPath),
             serviceDesc: [new LinkTarget(
-                $context->url('/.well-known/mcp/server-card.json'),
-                'application/json',
+                $context->url($this->cardPath()),
+                McpServerCardController::MEDIA_TYPE,
             )],
             title: 'MCP server',
         );
+    }
+
+    private function cardPath(): string
+    {
+        return rtrim($this->transportPath, '/').McpServerCardController::SUFFIX;
     }
 }

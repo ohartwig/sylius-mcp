@@ -43,7 +43,7 @@ final class KohSyliusMcpBundleTest extends TestCase
     {
         $container = $this->load([]);
 
-        self::assertSame('1.0.0', $container->getParameter('koh_sylius_mcp.version'));
+        self::assertNull($container->getParameter('koh_sylius_mcp.version'), 'the card takes the MCP server\'s own version');
         self::assertSame('/_mcp', $container->getParameter('koh_sylius_mcp.transport_path'));
     }
 
