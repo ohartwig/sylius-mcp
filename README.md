@@ -181,6 +181,13 @@ SDK runs the tool, and `tools/list` shows only what that caller may call:
    `high_risk` tools need `mcp:write` (which implies read). The legacy scope
    `mcp` covers both — tokens issued before the split keep working, and so do
    authenticators that report no scopes at all.
+   A call refused for a missing scope (also `resources/read` without read
+   scope) is answered `403 Forbidden` with `WWW-Authenticate: Bearer
+   error="insufficient_scope", scope="mcp:write", resource_metadata="…"`
+   (MCP authorization 2026-07-28, "Runtime Insufficient Scope Errors"), so
+   the client can step up; the JSON-RPC body still says why. A refusal for a
+   missing role stays a tool error with status 200 — a new token would not
+   help there.
 2. **Role** of the administrator, per class or per tool; any one of the listed
    roles suffices, and the role hierarchy applies:
 

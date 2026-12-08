@@ -131,6 +131,25 @@ final class CatalogueResourcesTest extends TestCase
         self::assertInstanceOf(Response::class, (new GuardedReadResourceHandler($inner, self::callers(scopes: ['mcp:read'])))->handle($request, $session));
     }
 
+    /**
+     * MCP authorization 2026-07-28: a token without read scope is challenged
+     * with 403 insufficient_scope; an anonymous caller is the firewall's 401.
+     */
+    public function testAMissingReadScopeIsNotedForTheHttpChallenge(): void
+    {
+        $inner = new ReadResourceHandler(self::discovered(), new ReferenceHandler(new Container()));
+        $request = ReadResourceRequest::fromArray(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'resources/read', 'params' => ['uri' => 'sylius://taxons']]);
+        $session = new Session(new InMemorySessionStore());
+
+        $challenge = new \Koh\SyliusMcp\Security\ScopeChallenge();
+        (new GuardedReadResourceHandler($inner, self::callers(scopes: []), scopeChallenge: $challenge))->handle($request, $session);
+        self::assertSame(['mcp:read'], $challenge->required());
+
+        $anonymous = new \Koh\SyliusMcp\Security\ScopeChallenge();
+        (new GuardedReadResourceHandler($inner, self::callers(user: null), scopeChallenge: $anonymous))->handle($request, $session);
+        self::assertSame([], $anonymous->required());
+    }
+
     private static function discovered(): Registry
     {
         $state = (new Discoverer())->discover(\dirname(__DIR__, 2), ['src/Resource', 'src/Prompt']);

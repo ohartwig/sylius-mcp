@@ -64,11 +64,13 @@ final class ToolAccessDecider
         }
 
         if ($policy->class->isWrite() ? !$caller->mayWrite() : !$caller->mayRead()) {
-            return AccessDecision::deny(\sprintf(
+            $scope = $policy->class->isWrite() ? McpCaller::SCOPE_WRITE : McpCaller::SCOPE_READ;
+
+            return AccessDecision::insufficientScope(\sprintf(
                 'The access token lacks the scope for this tool (%s needs %s).',
                 $policy->class->value,
-                $policy->class->isWrite() ? McpCaller::SCOPE_WRITE : McpCaller::SCOPE_READ,
-            ));
+                $scope,
+            ), $scope);
         }
 
         // The console operator holds no roles to check; see McpCallerResolver.
