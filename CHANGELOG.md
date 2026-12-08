@@ -1,3 +1,9 @@
+## [4.6.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.5.0...v4.6.0) (2026-12-08)
+
+### :sparkles: Features
+
+* **server-card:** serve the SEP-2127 server card at <transport>/server-card ([29cc855](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/29cc8553fab3e2973389af17a2440dd4ce837c1c))
+
 ## [4.5.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.4.1...v4.5.0) (2026-12-08)
 
 ### :sparkles: Features
