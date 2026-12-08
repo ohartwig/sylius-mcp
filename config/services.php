@@ -11,6 +11,7 @@ use Koh\SyliusMcp\Agent\McpEndpointProvider;
 use Koh\SyliusMcp\Controller\McpServerCardController;
 use Koh\SyliusMcp\DependencyInjection\McpReferenceContainerPass;
 use Koh\SyliusMcp\DependencyInjection\McpServerIds;
+use Koh\SyliusMcp\EventSubscriber\InsufficientScopeSubscriber;
 use Koh\SyliusMcp\EventSubscriber\McpOriginSubscriber;
 use Koh\SyliusMcp\Mcp\FilteredListToolsHandler;
 use Koh\SyliusMcp\Mcp\GuardedCallToolHandler;
@@ -25,6 +26,7 @@ use Koh\SyliusMcp\Prompt\CataloguePrompts;
 use Koh\SyliusMcp\Resource\CatalogueResources;
 use Koh\SyliusMcp\Security\CatalogueVisibility;
 use Koh\SyliusMcp\Security\McpCallerResolver;
+use Koh\SyliusMcp\Security\ScopeChallenge;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
 use Koh\SyliusMcp\Tool\ContentAwareProductSearchTool;
 use Koh\SyliusMcp\Tool\FetchProductTool;
@@ -132,6 +134,7 @@ return static function (ContainerConfigurator $container): void {
             service(WriteGate::class),
             service('logger')->nullOnInvalid(),
             tagged_iterator('koh_sylius_mcp.tool_availability'),
+            service(ScopeChallenge::class),
         ])
         ->tag('mcp.request_handler')
         ->tag('monolog.logger', ['channel' => 'mcp']);
@@ -160,6 +163,7 @@ return static function (ContainerConfigurator $container): void {
             service('koh_sylius_mcp.sdk_read_resource_handler'),
             service(McpCallerResolver::class),
             service(ToolCallAuditor::class),
+            service(ScopeChallenge::class),
         ])
         ->tag('mcp.request_handler');
 
@@ -255,6 +259,16 @@ return static function (ContainerConfigurator $container): void {
         ])
         ->public()
         ->tag('controller.service_arguments');
+
+    $services->set(ScopeChallenge::class)
+        ->tag('kernel.reset', ['method' => 'reset']);
+
+    $services->set(InsufficientScopeSubscriber::class)
+        ->args([
+            service(ScopeChallenge::class),
+            param('koh_sylius_mcp.transport_path'),
+        ])
+        ->tag('kernel.event_subscriber');
 
     $services->set(McpOriginSubscriber::class)
         ->args([

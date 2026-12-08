@@ -12,6 +12,7 @@ use Koh\SyliusMcp\Output\UntrustedContentMarker;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
 use Koh\SyliusMcp\Security\AccessDecision;
 use Koh\SyliusMcp\Security\McpCallerResolver;
+use Koh\SyliusMcp\Security\ScopeChallenge;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
 use Koh\SyliusMcp\Write\WriteDecision;
 use Koh\SyliusMcp\Write\WriteGate;
@@ -38,7 +39,10 @@ use Psr\Log\NullLogger;
  * rights are checked.
  *
  * A refusal is a tool result with isError, not a JSON-RPC error: the agent
- * should read why, not see a transport failure.
+ * should read why, not see a transport failure. A refusal for a missing scope
+ * is also noted in the {@see ScopeChallenge}, which turns the HTTP response
+ * into `403 insufficient_scope` (MCP authorization 2026-07-28), so the client
+ * can step up its authorization.
  *
  * On the way out, the result of a tool whose policy says `untrusted` is
  * marked as data ({@see UntrustedContentMarker}), and every call — allowed,
@@ -66,6 +70,7 @@ final class GuardedCallToolHandler implements RequestHandlerInterface
         private readonly ?WriteGate $writes = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly iterable $availability = [],
+        private readonly ?ScopeChallenge $scopeChallenge = null,
     ) {
     }
 
@@ -102,6 +107,9 @@ final class GuardedCallToolHandler implements RequestHandlerInterface
                 'reason' => $decision->reason,
             ]);
             $this->auditor->record($request->name, $policy, $caller, $request->arguments, 'denied', $startedAt, ['reason' => $decision->reason]);
+            if (null !== $decision->missingScope) {
+                $this->scopeChallenge?->require($decision->missingScope);
+            }
 
             return new Response($request->getId(), CallToolResult::error([
                 new TextContent('Access denied: '.$decision->reason),

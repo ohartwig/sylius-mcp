@@ -13,6 +13,7 @@ use Koh\SyliusMcp\Mcp\GuardedCallToolHandler;
 use Koh\SyliusMcp\Mcp\PolicyRegistry;
 use Koh\SyliusMcp\Policy\ToolPolicyProvider;
 use Koh\SyliusMcp\Security\McpCallerResolver;
+use Koh\SyliusMcp\Security\ScopeChallenge;
 use Koh\SyliusMcp\Security\ToolAccessDecider;
 use Koh\SyliusMcp\Tests\Support\McpHarness;
 use Koh\SyliusMcp\Tests\Support\McpSecurityFixtures;
@@ -116,6 +117,33 @@ final class GuardedToolHandlersTest extends TestCase
         self::assertTrue($result->isError);
         self::assertStringContainsString('mcp:write', self::text($result));
         self::assertSame([], $this->tools['update_product']->calls);
+    }
+
+    /** MCP authorization 2026-07-28: a missing scope becomes a 403 insufficient_scope. */
+    public function testAMissingScopeIsNotedForTheHttpChallenge(): void
+    {
+        $challenge = new ScopeChallenge();
+        self::callTool($this->call(self::callers(scopes: ['mcp:read']), challenge: $challenge), 'update_product', ['code' => 'MUG']);
+
+        self::assertSame(['mcp:write'], $challenge->required());
+    }
+
+    /** A missing role is not a scope problem: stepping up the token would not help. */
+    public function testAMissingRoleIsNotNotedAsAMissingScope(): void
+    {
+        $challenge = new ScopeChallenge();
+        $handler = $this->call(self::callers(), self::decider(['ROLE_ADMINISTRATION_ACCESS'], ['high_risk' => ['ROLE_MCP_CATALOGUE']]), challenge: $challenge);
+
+        self::assertTrue(self::callTool($handler, 'update_product', ['code' => 'MUG'])->isError);
+        self::assertSame([], $challenge->required());
+    }
+
+    public function testAnAllowedCallNotesNothing(): void
+    {
+        $challenge = new ScopeChallenge();
+        self::callTool($this->call(self::callers(), challenge: $challenge), 'update_product', ['code' => 'MUG']);
+
+        self::assertSame([], $challenge->required());
     }
 
     public function testAnAdministratorWithoutTheRoleIsRefused(): void
@@ -233,7 +261,7 @@ final class GuardedToolHandlersTest extends TestCase
         self::assertFalse(self::callTool($this->call($writer, $fresh), 'add_item_to_order')->isError);
     }
 
-    private function call(McpCallerResolver $callers, ?ToolAccessDecider $decider = null, ?ToolCallAuditor $auditor = null): GuardedCallToolHandler
+    private function call(McpCallerResolver $callers, ?ToolAccessDecider $decider = null, ?ToolCallAuditor $auditor = null, ?ScopeChallenge $challenge = null): GuardedCallToolHandler
     {
         return new GuardedCallToolHandler(
             $this->registry,
@@ -242,6 +270,7 @@ final class GuardedToolHandlersTest extends TestCase
             $decider ?? self::decider(),
             $callers,
             auditor: $auditor ?? new ToolCallAuditor(),
+            scopeChallenge: $challenge,
         );
     }
 

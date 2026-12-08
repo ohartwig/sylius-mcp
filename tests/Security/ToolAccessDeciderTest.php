@@ -51,6 +51,17 @@ final class ToolAccessDeciderTest extends TestCase
         self::assertSame($allowed, $decision->allowed, (string) $decision->reason);
     }
 
+    /** The refusal names the scope, which becomes the 403 challenge's `scope`. */
+    public function testAScopeRefusalNamesTheMissingScope(): void
+    {
+        $provider = new ToolPolicyProvider();
+
+        self::assertSame('mcp:write', self::decider()->decide($provider->get('create_product'), self::callers(scopes: ['mcp:read'])->resolve())->missingScope);
+        self::assertSame('mcp:read', self::decider()->decide($provider->get('search_products'), self::callers(scopes: [])->resolve())->missingScope);
+        self::assertNull(self::decider()->decide($provider->get('search_products'), self::callers(user: null)->resolve())->missingScope);
+        self::assertNull(self::decider()->decide($provider->get('search_products'), self::callers()->resolve())->missingScope);
+    }
+
     public function testWithoutAnAuthenticatedUserNothingIsAllowed(): void
     {
         $decision = self::decider()->decide((new ToolPolicyProvider())->get('search_products'), self::callers(user: null)->resolve());
