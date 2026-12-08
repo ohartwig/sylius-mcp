@@ -1,3 +1,14 @@
+## [4.5.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.4.1...v4.5.0) (2026-12-08)
+
+### :sparkles: Features
+
+* **security:** answer a missing token scope with 403 insufficient_scope ([d11201c](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/d11201ce3591f33e674523ab5bae21cd434daeb0))
+
+### :white_check_mark: Tests
+
+* pin the upload page markup, write controls and product preview ([9bfb953](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/9bfb9539081a70866b332dbf34506431498f0643))
+* pin the confirm-token binding, caller parsing and upload refusals ([a02ad04](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/a02ad041933bc1eaccdb03aaaa51e8813544fba6))
+
 ## [4.4.1](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.4.0...v4.4.1) (2026-12-07)
 
 ### :bug: Fixes
