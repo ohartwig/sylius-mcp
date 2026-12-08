@@ -213,6 +213,41 @@ final class ContainerWiringTest extends TestCase
         self::assertArrayHasKey('prompts', $result['capabilities']);
     }
 
+    /**
+     * SEP-2127: the card's version and protocol revisions agree with what the
+     * server itself reports.
+     */
+    public function testTheServerCardCarriesTheServersVersionAndRevisions(): void
+    {
+        $card = $this->container()->get(\Koh\SyliusMcp\Controller\McpServerCardController::class);
+        self::assertInstanceOf(\Koh\SyliusMcp\Controller\McpServerCardController::class, $card);
+        $document = $card->card(new \Koh\SyliusAgentContracts\Context\AgentContext($this->createStub(\Sylius\Component\Core\Model\ChannelInterface::class), 'https://shop.example.com', 'en_US'));
+
+        self::assertSame('1', $document['version']);
+        self::assertContains('2026-07-28', $document['remotes'][0]['supportedProtocolVersions']);
+        self::assertSame('https://shop.example.com/_mcp', $document['remotes'][0]['url']);
+    }
+
+    public function testAnExplicitCardVersionWinsAndANarrowedModernEraIsReflected(): void
+    {
+        $container = $this->container(config: ['version' => '9.9.9'], server: ['protocol_versions' => ['2025-11-25']]);
+        $card = $container->get(\Koh\SyliusMcp\Controller\McpServerCardController::class);
+        self::assertInstanceOf(\Koh\SyliusMcp\Controller\McpServerCardController::class, $card);
+        $document = $card->card(new \Koh\SyliusAgentContracts\Context\AgentContext($this->createStub(\Sylius\Component\Core\Model\ChannelInterface::class), 'https://shop.example.com', 'en_US'));
+
+        self::assertSame('9.9.9', $document['version']);
+        self::assertNotContains('2026-07-28', $document['remotes'][0]['supportedProtocolVersions']);
+    }
+
+    public function testAListedModernRevisionIsReflected(): void
+    {
+        $card = $this->container(server: ['protocol_versions' => ['2026-07-28']])->get(\Koh\SyliusMcp\Controller\McpServerCardController::class);
+        self::assertInstanceOf(\Koh\SyliusMcp\Controller\McpServerCardController::class, $card);
+        $document = $card->card(new \Koh\SyliusAgentContracts\Context\AgentContext($this->createStub(\Sylius\Component\Core\Model\ChannelInterface::class), 'https://shop.example.com', 'en_US'));
+
+        self::assertSame('2026-07-28', $document['remotes'][0]['supportedProtocolVersions'][0]);
+    }
+
     /** @return list<string> */
     private function routePaths(ContainerBuilder $container): array
     {
@@ -226,7 +261,7 @@ final class ContainerWiringTest extends TestCase
      * @param list<string>         $scopes
      * @param array<string, mixed> $config more koh_sylius_mcp configuration
      */
-    private function container(array $scopes = ['mcp'], ?string $transportPath = null, array $config = []): ContainerBuilder
+    private function container(array $scopes = ['mcp'], ?string $transportPath = null, array $config = [], array $server = []): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.debug', false);
@@ -254,7 +289,7 @@ final class ContainerWiringTest extends TestCase
             'transports' => ['http' => true, 'stdio' => false],
             'http' => ['path' => '/mcp/shop'],
             'registry' => ['tools' => ['Sylius\\McpServerPlugin\\Tool\\']],
-        ]]]);
+        ] + $server]]);
         $container->loadFromExtension('koh_sylius_mcp', ['tools' => ['complete_checkout' => ['enabled' => false]]]);
         if (null !== $transportPath) {
             $container->loadFromExtension('koh_sylius_mcp', ['transport_path' => $transportPath]);
