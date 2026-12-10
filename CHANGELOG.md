@@ -1,3 +1,9 @@
+## [4.6.1](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.6.0...v4.6.1) (2026-12-10)
+
+### :bug: Fixes
+
+* **deps:** update dependency sylius/resource-bundle to ^1.14.3 ([34dc44c](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/34dc44c784ec056c7f34cb0e8008d20197df04dd))
+
 ## [4.6.0](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.5.0...v4.6.0) (2026-12-08)
 
 ### :sparkles: Features
