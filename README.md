@@ -72,7 +72,17 @@ security:
 ```dotenv
 # .env.local
 SYLIUS_MCP_SERVER_API_SHOP_BASE_URI=https://shop.example.com/api/v2/shop/
+# Public shop address for complete_checkout's checkout_url; only needed when
+# the API base URI above is an internal address.
+SYLIUS_MCP_SERVER_SHOP_URL=https://shop.example.com
 ```
+
+Since sylius/mcp-server-plugin 0.4 (CVE-2026-151211) the plugin no longer
+derives the shop API address from the `Host` header of the MCP request; it
+always calls `SYLIUS_MCP_SERVER_API_SHOP_BASE_URI`, which defaults to
+`https://localhost:8000/api/v2/shop/`. Set it in every environment. Requests
+to other hosts (product images) cannot reach private network addresses unless
+the host is listed in `sylius_mcp_server.http_client.private_network_allowed_hosts`.
 
 Bearer tokens for HTTP clients come from
 [`koh/sylius-mcp-oauth`](https://github.com/ohartwig/sylius-mcp-oauth). Clear
