@@ -57,7 +57,7 @@ final class McpOriginSubscriber implements EventSubscriberInterface
         string $allowedHosts = '',
     ) {
         $this->allowedHosts = array_values(array_filter(
-            array_map(static fn (string $host): string => strtolower(trim($host)), preg_split('/[\s,]+/', $allowedHosts) ?: []),
+            array_map(static fn (string $host): string => strtolower(trim($host)), explode(',', str_replace([' ', "\t", "\n"], ',', $allowedHosts))),
             static fn (string $host): bool => '' !== $host,
         ));
     }
