@@ -1,3 +1,17 @@
+## [4.6.3](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.6.2...v4.6.3) (2026-12-18)
+
+### :bug: Fixes
+
+* **security:** bind the MCP endpoint to the shop's host names ([fa3a2af](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/fa3a2af01f867234b49657abde793cde8e6f09a6))
+
+### :zap: Refactor
+
+* split the allowed host list without a short ternary ([6f4d612](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/6f4d61273632264d80b366b6f5de6e4c66d02dcd))
+
+### :white_check_mark: Tests
+
+* cover the host list parsing and the 421 response ([20cb426](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/20cb426b0aedb9cfadd32c23ffc0422467a22936))
+
 ## [4.6.2](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.6.1...v4.6.2) (2026-12-18)
 
 ### :bug: Fixes
