@@ -1,3 +1,21 @@
+## [4.6.2](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.6.1...v4.6.2) (2026-12-18)
+
+### :bug: Fixes
+
+* **deps:** require sylius/mcp-server-plugin ^0.4.0 (CVE-2026-151211) ([6628bc9](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/6628bc95ae33baf3634ee766f136f310d93e07c1))
+
+### :white_check_mark: Tests
+
+* serve the shop API through MockHttpClient ([3094953](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/30949530260279a0ea0f59b923bb9234b3b59e7a))
+
+### :repeat: Continuous Integrations
+
+* GitHub token for the mirror from OpenBao ([e41209c](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/e41209c07087b0a513ce0c5312372f92437d0685))
+
+### :repeat: Chores
+
+* **license:** re-check the sylius/mcp-server-plugin exception for v0.4.0 ([14b3380](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/commit/14b3380c09d7f9e73bfd60457ec72deb3932f39d))
+
 ## [4.6.1](https://git.ole-hartwig.eu/ai-ready-platform/platform/sylius-mcp/compare/v4.6.0...v4.6.1) (2026-12-10)
 
 ### :bug: Fixes
