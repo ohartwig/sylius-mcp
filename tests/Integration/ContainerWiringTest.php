@@ -30,10 +30,12 @@ use Psr\Log\NullLogger;
 use Sylius\Component\Channel\Context\ChannelContextInterface;
 use Sylius\Component\Product\Repository\ProductRepositoryInterface;
 use Sylius\McpServerPlugin\DependencyInjection\SyliusMcpServerExtension;
+use Sylius\McpServerPlugin\HttpClient\ShopApiHttpClient;
 use Symfony\AI\McpBundle\McpBundle;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -67,6 +69,26 @@ final class ContainerWiringTest extends TestCase
 
         $handler = $registry->getTool('fetch_product')->handler;
         self::assertSame('Koh\\SyliusMcp\\Tool\\FetchProductTool', \is_array($handler) ? $handler[0] : $handler);
+    }
+
+    /**
+     * sylius/mcp-server-plugin 0.4 (CVE-2026-151211): the plugin's shop API
+     * clients take their base URI from configuration, not from the Host
+     * header of the MCP request.
+     */
+    public function testThePluginReachesTheShopApiAtTheConfiguredAddress(): void
+    {
+        $container = new ContainerBuilder();
+        (new SyliusMcpServerExtension())->load([], $container);
+
+        foreach (['sylius_mcp_server.http_client.api_shop', 'sylius_mcp_server.http_client.api_shop_merge_patch'] as $id) {
+            $definition = $container->getDefinition($id);
+            self::assertSame(ShopApiHttpClient::class, $definition->getClass());
+            self::assertContains('%sylius_mcp_server.api.shop_base_uri%', $definition->getArguments(), $id);
+            foreach ($definition->getArguments() as $argument) {
+                self::assertFalse($argument instanceof Reference && 'request_stack' === (string) $argument, $id.' must not depend on the request');
+            }
+        }
     }
 
     public function testUploadToolsAreRegisteredOnlyWhenEnabled(): void
@@ -270,6 +292,11 @@ final class ContainerWiringTest extends TestCase
         $container->setParameter('kernel.cache_dir', sys_get_temp_dir().'/koh-mcp-test');
         $container->setParameter('kernel.build_dir', sys_get_temp_dir().'/koh-mcp-test');
         $container->setParameter('kernel.secret', 'test-secret');
+        // What the plugin's config/config.yaml sets (0.4+): the shop API is
+        // reached at a configured address, never at the request's Host.
+        $container->setParameter('sylius_mcp_server.api.shop_base_uri', 'https://shop.example.com/api/v2/shop/');
+        $container->setParameter('sylius_mcp_server.shop_url', '');
+        $container->setParameter('sylius_mcp_server.http_client.private_network_allowed_hosts', []);
 
         $synthetic = $this->syntheticServices($scopes);
         foreach (array_keys($synthetic) as $id) {
