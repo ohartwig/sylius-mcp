@@ -86,6 +86,37 @@ final class McpOriginSubscriberTest extends TestCase
         self::assertNull($event->getResponse());
     }
 
+    /** The 421 wins over the Origin check: a foreign Origin must not turn it into a 403. */
+    public function testAForeignHostWithAForeignOriginStaysMisdirected(): void
+    {
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost('rebind.evil.example', 'https://evil.example'), HttpKernelInterface::MAIN_REQUEST);
+        $this->bound()->onRequest($event);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(421, $response->getStatusCode());
+        self::assertSame(
+            ['error' => 'misdirected_request', 'error_description' => 'The MCP endpoint does not answer for this host.'],
+            json_decode((string) $response->getContent(), true),
+        );
+    }
+
+    /** Commas, spaces, tabs and line breaks all separate; case does not matter. */
+    public function testTheHostListIsSplitOnAnySeparatorAndLowerCased(): void
+    {
+        $subscriber = new McpOriginSubscriber('/_mcp', [], "SHOP.example.com www.shop.example.com\tadmin.example.com\napi.example.com\r\n,,");
+        foreach (['shop.example.com', 'www.shop.example.com', 'admin.example.com', 'api.example.com'] as $host) {
+            $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost($host, null), HttpKernelInterface::MAIN_REQUEST);
+            $subscriber->onRequest($event);
+
+            self::assertNull($event->getResponse(), $host);
+        }
+
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost('other.example.com', null), HttpKernelInterface::MAIN_REQUEST);
+        $subscriber->onRequest($event);
+        self::assertSame(421, $event->getResponse()?->getStatusCode());
+    }
+
     /** Unset: the Origin check alone, as before. */
     public function testWithoutHostsAnyHostPasses(): void
     {

@@ -69,6 +69,14 @@ final class KohSyliusMcpBundleTest extends TestCase
         self::assertTrue($container->hasDefinition(McpEndpointProvider::class));
     }
 
+    public function testTheAllowedHostsReachTheContainer(): void
+    {
+        self::assertSame(
+            'shop.example.com, www.shop.example.com',
+            $this->load(['allowed_hosts' => 'shop.example.com, www.shop.example.com'])->getParameter('koh_sylius_mcp.allowed_hosts'),
+        );
+    }
+
     public function testToolPolicyConfigurationReachesTheContainer(): void
     {
         $container = $this->load([

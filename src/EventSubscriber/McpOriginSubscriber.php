@@ -44,7 +44,7 @@ final class McpOriginSubscriber implements EventSubscriberInterface
 {
     private const LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::1]'];
 
-    /** @var list<string> */
+    /** @var array<int, string> lower case; the keys carry no meaning */
     private readonly array $allowedHosts;
 
     /**
@@ -56,10 +56,12 @@ final class McpOriginSubscriber implements EventSubscriberInterface
         private readonly array $allowedOrigins = [],
         string $allowedHosts = '',
     ) {
-        $this->allowedHosts = array_values(array_filter(
-            array_map(static fn (string $host): string => strtolower(trim($host)), explode(',', str_replace([' ', "\t", "\n"], ',', $allowedHosts))),
+        // Every separator becomes a comma, so no host keeps whitespace and
+        // no trim is needed.
+        $this->allowedHosts = array_filter(
+            explode(',', strtolower(str_replace([' ', "\t", "\n", "\r"], ',', $allowedHosts))),
             static fn (string $host): bool => '' !== $host,
-        ));
+        );
     }
 
     public static function getSubscribedEvents(): array
@@ -126,7 +128,8 @@ final class McpOriginSubscriber implements EventSubscriberInterface
             return true;
         }
 
-        $host = strtolower($request->getHost());
+        // Request::getHost() is lower case already.
+        $host = $request->getHost();
 
         return \in_array($host, $this->allowedHosts, true) || \in_array($host, self::LOOPBACK, true);
     }
