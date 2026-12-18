@@ -30,14 +30,36 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * — every server-side client, Claude's connectors included — is not a browser
  * request and passes. On the way out the wildcard is replaced by the allowed
  * origin, or removed.
+ *
+ * The Origin check alone does not stop DNS rebinding: the rebinding page's
+ * Origin and the Host its requests carry are the same foreign name, so
+ * "same origin as the request" holds for it. With `allowed_hosts` set (by
+ * default from SYLIUS_DOMAIN, the shop's public host) a request to the
+ * transport path is also refused with 421 unless its Host is one of them or a
+ * loopback name. That covers every request, Origin or not, and keeps a forged
+ * Host out of what the endpoint answers (InsufficientScopeSubscriber builds
+ * resource_metadata from it). Unset, only the Origin check runs, as before.
  */
 final class McpOriginSubscriber implements EventSubscriberInterface
 {
-    /** @param list<string> $allowedOrigins exact origins, e.g. https://claude.ai */
+    private const LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+    /** @var list<string> */
+    private readonly array $allowedHosts;
+
+    /**
+     * @param list<string> $allowedOrigins exact origins, e.g. https://claude.ai
+     * @param string       $allowedHosts   host names, separated by commas or spaces; empty: no Host check
+     */
     public function __construct(
         private readonly string $path = '/_mcp',
         private readonly array $allowedOrigins = [],
+        string $allowedHosts = '',
     ) {
+        $this->allowedHosts = array_values(array_filter(
+            array_map(static fn (string $host): string => strtolower(trim($host)), preg_split('/[\s,]+/', $allowedHosts) ?: []),
+            static fn (string $host): bool => '' !== $host,
+        ));
     }
 
     public static function getSubscribedEvents(): array
@@ -54,6 +76,15 @@ final class McpOriginSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
         if (!$event->isMainRequest() || !$this->applies($request)) {
+            return;
+        }
+
+        if (!$this->isAllowedHost($request)) {
+            $event->setResponse(new JsonResponse(
+                ['error' => 'misdirected_request', 'error_description' => 'The MCP endpoint does not answer for this host.'],
+                Response::HTTP_MISDIRECTED_REQUEST,
+            ));
+
             return;
         }
 
@@ -87,6 +118,17 @@ final class McpOriginSubscriber implements EventSubscriberInterface
     private function applies(Request $request): bool
     {
         return rtrim($request->getPathInfo(), '/') === rtrim($this->path, '/');
+    }
+
+    private function isAllowedHost(Request $request): bool
+    {
+        if ([] === $this->allowedHosts) {
+            return true;
+        }
+
+        $host = strtolower($request->getHost());
+
+        return \in_array($host, $this->allowedHosts, true) || \in_array($host, self::LOOPBACK, true);
     }
 
     private function isAllowed(string $origin, Request $request): bool

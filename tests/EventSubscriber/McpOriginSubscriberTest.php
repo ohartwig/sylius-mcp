@@ -50,6 +50,66 @@ final class McpOriginSubscriberTest extends TestCase
         self::assertFalse($this->respond('https://evil.example')->headers->has('Access-Control-Allow-Origin'));
     }
 
+    /** DNS rebinding: the page's Origin and Host are the same foreign name. */
+    public function testARequestForAForeignHostIsRefusedWhenHostsAreSet(): void
+    {
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost('rebind.evil.example', 'https://rebind.evil.example'), HttpKernelInterface::MAIN_REQUEST);
+        $this->bound()->onRequest($event);
+
+        self::assertSame(421, $event->getResponse()?->getStatusCode());
+    }
+
+    public function testAForeignHostIsRefusedWithoutOriginToo(): void
+    {
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost('rebind.evil.example', null), HttpKernelInterface::MAIN_REQUEST);
+        $this->bound()->onRequest($event);
+
+        self::assertSame(421, $event->getResponse()?->getStatusCode());
+    }
+
+    public function testTheShopHostAndLoopbackPass(): void
+    {
+        foreach (['shop.example.com', 'SHOP.example.com', 'www.shop.example.com', 'localhost', '127.0.0.1'] as $host) {
+            $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost($host, null), HttpKernelInterface::MAIN_REQUEST);
+            $this->bound()->onRequest($event);
+
+            self::assertNull($event->getResponse(), $host);
+        }
+    }
+
+    public function testAHostCheckDoesNotTouchOtherPaths(): void
+    {
+        $request = Request::create('https://rebind.evil.example/products', 'GET');
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        $this->bound()->onRequest($event);
+
+        self::assertNull($event->getResponse());
+    }
+
+    /** Unset: the Origin check alone, as before. */
+    public function testWithoutHostsAnyHostPasses(): void
+    {
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->forHost('rebind.evil.example', null), HttpKernelInterface::MAIN_REQUEST);
+        $this->subscriber()->onRequest($event);
+
+        self::assertNull($event->getResponse());
+    }
+
+    private function bound(): McpOriginSubscriber
+    {
+        return new McpOriginSubscriber('/_mcp', ['https://claude.ai'], 'shop.example.com, www.shop.example.com');
+    }
+
+    private function forHost(string $host, ?string $origin): Request
+    {
+        $request = Request::create('https://'.$host.'/_mcp', 'POST');
+        if (null !== $origin) {
+            $request->headers->set('Origin', $origin);
+        }
+
+        return $request;
+    }
+
     private function subscriber(): McpOriginSubscriber
     {
         return new McpOriginSubscriber('/_mcp', ['https://claude.ai']);
