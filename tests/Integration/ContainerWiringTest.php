@@ -31,14 +31,14 @@ use Sylius\Component\Channel\Context\ChannelContextInterface;
 use Sylius\Component\Product\Repository\ProductRepositoryInterface;
 use Sylius\McpServerPlugin\DependencyInjection\SyliusMcpServerExtension;
 use Sylius\McpServerPlugin\HttpClient\ShopApiHttpClient;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\AI\McpBundle\McpBundle;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\EventDispatcher\EventDispatcher;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * The bundle inside a container with the real mcp-bundle and the real
@@ -353,10 +353,13 @@ final class ContainerWiringTest extends TestCase
     {
         [$storage, $requests] = self::securityState(scopes: $scopes);
 
-        $response = $this->createStub(ResponseInterface::class);
-        $response->method('getContent')->willReturn('{"code":"WEB"}');
-        $http = $this->createStub(HttpClientInterface::class);
-        $http->method('request')->willReturn($response);
+        // A real mock client, not a stub: from sylius/mcp-server-plugin 0.4 the
+        // shop API client streams the inner client's responses (AsyncResponse),
+        // which a stubbed HttpClientInterface cannot serve.
+        $http = new MockHttpClient(
+            static fn (): MockResponse => new MockResponse('{"code":"WEB"}'),
+            'https://shop.example.com/api/v2/shop/',
+        );
 
         return [
             'logger' => new NullLogger(),
