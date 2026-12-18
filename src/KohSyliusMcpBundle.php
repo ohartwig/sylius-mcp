@@ -49,6 +49,10 @@ final class KohSyliusMcpBundle extends AbstractBundle
                     ->scalarPrototype()->cannotBeEmpty()->end()
                     ->defaultValue([])
                 ->end()
+                ->scalarNode('allowed_hosts')
+                    ->defaultValue('%env(string:default::SYLIUS_DOMAIN)%')
+                    ->info('Host names the MCP endpoint answers for, separated by commas or spaces (loopback always passes). Default: SYLIUS_DOMAIN, the shop\'s public host. Empty: no Host check, only the Origin check. Guards against DNS rebinding, since http.allowed_hosts of the MCP SDK is off.')
+                ->end()
                 ->enumNode('default_tool_class')
                     ->values(array_map(static fn (ToolClass $class): string => $class->value, ToolClass::cases()))
                     ->defaultValue(ToolClass::HighRisk->value)
@@ -179,9 +183,12 @@ final class KohSyliusMcpBundle extends AbstractBundle
      *  - `instructions`: the server instructions.
      *  - `http.allowed_hosts: false`: the SDK's DNS rebinding check admits
      *    localhost only unless told otherwise, which would refuse every
-     *    request to a real shop host. McpOriginSubscriber already validates
+     *    request to a real shop host, and its list is fixed at compile time
+     *    while the shop host is known only per environment.
+     *    McpOriginSubscriber does both checks instead, at runtime: the Host
+     *    against `koh_sylius_mcp.allowed_hosts` (default SYLIUS_DOMAIN) and
      *    the Origin of browser requests against the shop and
-     *    `allowed_origins`, as it did before the SDK had the check.
+     *    `allowed_origins`.
      *
      * Appended, so it wins over the plugin's `/mcp/shop`: `http.path` from
      * `koh_sylius_mcp.transport_path` (default `/_mcp`). The endpoint stays
@@ -231,6 +238,7 @@ final class KohSyliusMcpBundle extends AbstractBundle
         $builder->setParameter('koh_sylius_mcp.version', isset($config['version']) ? (string) $config['version'] : null);
         $builder->setParameter('koh_sylius_mcp.transport_path', (string) ($config['transport_path'] ?? '/_mcp'));
         $builder->setParameter('koh_sylius_mcp.allowed_origins', array_values($config['allowed_origins'] ?? []));
+        $builder->setParameter('koh_sylius_mcp.allowed_hosts', (string) ($config['allowed_hosts'] ?? ''));
         $builder->setParameter('koh_sylius_mcp.default_tool_class', (string) ($config['default_tool_class'] ?? ToolClass::HighRisk->value));
         $builder->setParameter('koh_sylius_mcp.tools', $config['tools'] ?? []);
         $builder->setParameter('koh_sylius_mcp.class_roles', $config['class_roles'] ?? []);

@@ -283,6 +283,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             param('koh_sylius_mcp.transport_path'),
             param('koh_sylius_mcp.allowed_origins'),
+            param('koh_sylius_mcp.allowed_hosts'),
         ])
         ->tag('kernel.event_subscriber');
 

@@ -454,6 +454,20 @@ koh_sylius_mcp:
         - 'https://inspector.example.com'   # a browser-based MCP client
 ```
 
+The Origin check alone does not stop DNS rebinding: a rebinding page sends its
+own foreign name as both `Origin` and `Host`. So the endpoint is also bound to
+the shop's host names: a request to `/_mcp` whose `Host` is neither listed nor
+a loopback name is refused with 421, with or without `Origin`. The default is
+`SYLIUS_DOMAIN` (the shop's public host, set by the tenant chart); an empty
+value turns the Host check off. The MCP SDK's own check
+(`mcp.servers.*.http.allowed_hosts`) stays off because its list is fixed at
+compile time.
+
+```yaml
+koh_sylius_mcp:
+    allowed_hosts: 'shop.example.com, www.shop.example.com'
+```
+
 ### Name conflicts
 
 The SDK registry keys tools by name, and the plugin and this package both ship a
